@@ -13,7 +13,7 @@ import { Store } from "./db";
 import { Brain } from "./brain";
 import { smallTalk, smallTalkReply } from "./smalltalk";
 import { Runner } from "./runner";
-import { Telegram, pairingCode, webhookSecret, type TgMessage } from "./telegram";
+import { Telegram, pairingCode, safeEqual, webhookSecret, type TgMessage } from "./telegram";
 import { handlePhoneTool, placeCall, setupPhone } from "./phone";
 import { TaskTools, describeTask } from "./tools";
 import { transcribe, speak } from "./voice";
@@ -29,7 +29,7 @@ Urgent things ring your phone (if calls are set up); everything else comes here.
 
 async function authorised(req: Request, env: Env): Promise<boolean> {
   const h = req.headers.get("authorization") ?? "";
-  return Boolean(env.ADMIN_KEY) && env.ADMIN_KEY.length >= 24 && h === `Bearer ${env.ADMIN_KEY}`;
+  return Boolean(env.ADMIN_KEY) && env.ADMIN_KEY.length >= 24 && (await safeEqual(h, `Bearer ${env.ADMIN_KEY}`));
 }
 
 async function onTelegram(msg: TgMessage, env: Env, store: Store): Promise<void> {
@@ -40,7 +40,7 @@ async function onTelegram(msg: TgMessage, env: Env, store: Store): Promise<void>
 
   if (!owner) {
     // Not paired yet: only the right one-time code links a chat.
-    if (msg.chat.type === "private" && text === `/start ${await pairingCode(env)}`) {
+    if (msg.chat.type === "private" && (await safeEqual(text, `/start ${await pairingCode(env)}`))) {
       await store.set("owner_chat", chatId);
       await tg.setCommands().catch(() => {});
       await tg.send(chatId, `Linked. This chat is now BEV's line to you.\n\n${HELP}`);
@@ -146,7 +146,7 @@ export default {
     const store = new Store(env.DB);
 
     if (url.pathname === "/tg" && req.method === "POST") {
-      if (req.headers.get("X-Telegram-Bot-Api-Secret-Token") !== (await webhookSecret(env))) {
+      if (!(await safeEqual(req.headers.get("X-Telegram-Bot-Api-Secret-Token"), await webhookSecret(env)))) {
         return new Response("forbidden", { status: 403 });
       }
       const update = (await req.json().catch(() => ({}))) as { message?: TgMessage };

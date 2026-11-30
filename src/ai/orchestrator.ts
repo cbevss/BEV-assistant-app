@@ -183,6 +183,13 @@ export const OUTSIDE_RISK = new Set([
   "drag_on_screen",
   "press_keys",
   "type_text",
+  // Things that outlive the request: injected text could plant itself in memory, a
+  // background job or a cloud task and act later with nobody checking.
+  "remember",
+  "start_background_task",
+  "track_task",
+  "create_routine",
+  "rename_file",
 ]);
 
 /** Drop history beyond this many messages to bound token use / latency. */
@@ -512,7 +519,10 @@ export class Orchestrator {
     // Auto-approve: when the setting is on, the user's request is the approval,
     // except once outside content (screen, web, other apps) is in play: that
     // content could be what's asking, so the user confirms explicitly.
-    const reason = await sensitiveReason(call.name, call.args);
+    let reason = await sensitiveReason(call.name, call.args);
+    // Once outside content is in play, risky actions always ask, even ones the live
+    // checks call harmless (Win+R, then typing a command, then Enter, each looks ordinary).
+    if (reason === null && OUTSIDE_RISK.has(call.name) && tainted(this.history, this.turnStartIdx)) reason = "";
     if (reason !== null) {
       // Anything that needed (or could have needed) a yes isn't replayed silently.
       this.turnNeededApproval = true;

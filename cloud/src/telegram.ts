@@ -8,6 +8,16 @@ export async function sha256Hex(s: string): Promise<string> {
   return [...new Uint8Array(d)].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
+/** Compares secrets without leaking how much matched through response timing. */
+export async function safeEqual(a: string | null | undefined, b: string): Promise<boolean> {
+  if (typeof a !== "string" || !b) return false;
+  const [x, y] = await Promise.all([a, b].map((v) => crypto.subtle.digest("SHA-256", new TextEncoder().encode(v))));
+  const ax = new Uint8Array(x), by = new Uint8Array(y);
+  let d = 0;
+  for (let i = 0; i < ax.length; i++) d |= ax[i] ^ by[i];
+  return d === 0;
+}
+
 /** Secret Telegram sends with each webhook call, so nobody else can post to /tg. */
 export async function webhookSecret(env: Env): Promise<string> {
   return (await sha256Hex(`tg-webhook:${env.ADMIN_KEY}`)).slice(0, 48);

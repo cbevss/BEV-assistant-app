@@ -10,7 +10,7 @@ import { callsConfigured, type Env } from "./env";
 import type { Store } from "./db";
 import { TASK_TOOLS, TaskTools, describeTask } from "./tools";
 import { formatLocal } from "./schedule";
-import { sha256Hex } from "./telegram";
+import { safeEqual, sha256Hex } from "./telegram";
 
 const EL = "https://api.elevenlabs.io";
 /** Tools the phone agent gets (the web tool is left out to keep calls quick). */
@@ -211,7 +211,7 @@ export async function placeCall(
 
 /** A tool call from the phone agent mid-call. */
 export async function handlePhoneTool(req: Request, env: Env, store: Store, name: string): Promise<Response> {
-  if (req.headers.get("X-Bev-Key") !== (await phoneToolKey(env))) return new Response("forbidden", { status: 403 });
+  if (!(await safeEqual(req.headers.get("X-Bev-Key"), await phoneToolKey(env)))) return new Response("forbidden", { status: 403 });
   if (!PHONE_TOOLS.includes(name)) return Response.json({ error: "unknown tool" }, { status: 404 });
   const args = (await req.json().catch(() => ({}))) as Record<string, unknown>;
   try {
