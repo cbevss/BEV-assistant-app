@@ -1,4 +1,4 @@
-import { getTool, isSensitive, toolText } from "@/ai/tools";
+import { getTool, sensitiveReason, toolText } from "@/ai/tools";
 import { native } from "@/lib/native";
 import { toolAllowed, autoApproveOn } from "@/state/settings";
 import type { Routine, RoutineStep, RunReport, StepResult, StepCondition } from "./types";
@@ -84,8 +84,10 @@ async function runStep(step: RoutineStep, signal: AbortSignal, hooks: RunHooks, 
 
   if (step.delayMs && step.delayMs > 0) await sleep(step.delayMs, signal);
 
-  if (isSensitive(step.tool, step.args) && !autoApproveOn()) {
-    const ok = (await hooks.requestApproval?.(`Routine step: ${describeStep(step)}`)) ?? false;
+  // The same checks as a live request, including the live ones (keys that send a message, a tidy that moves files).
+  const reason = await sensitiveReason(step.tool, step.args);
+  if (reason !== null && !autoApproveOn()) {
+    const ok = (await hooks.requestApproval?.(`Routine step: ${describeStep(step)}${reason ? ` This ${reason}.` : ""}`)) ?? false;
     if (!ok) return { ...base, status: "declined", message: "declined by user" };
   }
 
