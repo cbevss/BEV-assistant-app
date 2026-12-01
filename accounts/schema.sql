@@ -112,3 +112,27 @@ CREATE TABLE IF NOT EXISTS phone_rtc (
   created_at INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS phone_rtc_user ON phone_rtc (user_id, to_side, id);
+
+-- Passkeys (WebAuthn). public_key is SPKI (base64url), alg a COSE id (-7 ES256,
+-- -257 RS256). unlock is the phone's encryption key sealed in the browser with
+-- a secret only this passkey can produce (WebAuthn PRF): opaque to the server.
+CREATE TABLE IF NOT EXISTS passkeys (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL,
+  public_key TEXT NOT NULL,
+  alg INTEGER NOT NULL,
+  counter INTEGER NOT NULL DEFAULT 0,
+  name TEXT NOT NULL,
+  unlock TEXT,
+  created_at INTEGER NOT NULL,
+  last_used INTEGER
+);
+CREATE INDEX IF NOT EXISTS passkeys_user ON passkeys(user_id);
+
+-- One-time WebAuthn challenges. user_id is set when someone signed in asked for it.
+CREATE TABLE IF NOT EXISTS webauthn_challenges (
+  challenge TEXT PRIMARY KEY,
+  user_id TEXT,
+  purpose TEXT NOT NULL,
+  created_at INTEGER NOT NULL
+);
