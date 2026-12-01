@@ -28,25 +28,38 @@ const HTML = String.raw`<!doctype html>
 <link rel="manifest" href="/phone/manifest.webmanifest">
 <title>BEV</title>
 <style nonce="__NONCE__">
-:root{--bg:#0b0d10;--s1:#12161b;--s2:#181d23;--line:#232a32;--ink:#e7eaee;--ink2:#a3abb5;--ink3:#6f7883;--acc:#4fb8c4;--acc2:#2c7f89;--ok:#5cc28a;--bad:#e5656a;--warn:#e0b252}
-*{box-sizing:border-box}html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-font-smoothing:antialiased}
+:root{--bg:#0a0c0f;--s1:#11151a;--s2:#171c22;--s3:#1e242b;--line:#222a32;--line2:#2c353f;--ink:#e8ebef;--ink2:#a5aeb8;--ink3:#6c7682;--acc:#4fb8c4;--acc2:#24707a;--accink:#061518;--ok:#5cc28a;--bad:#e5656a;--warn:#e0b252;--fs:15px;--mono:ui-monospace,"SF Mono",SFMono-Regular,Menlo,Consolas,monospace;--r:14px}
+[data-theme=black]{--bg:#000;--s1:#0b0d10;--s2:#111418;--s3:#171b20;--line:#1b2127;--line2:#252c34}
+[data-theme=light]{--bg:#f3f5f7;--s1:#fff;--s2:#eceff3;--s3:#e2e6eb;--line:#dce1e6;--line2:#cbd2d9;--ink:#11161b;--ink2:#47515c;--ink3:#7b8590;--warn:#a5760f;--ok:#2f9a62}
+[data-text=s]{--fs:14px}[data-text=l]{--fs:17px}
+[data-motion=off] *{animation:none!important;transition:none!important}
+[hidden]{display:none!important}
+*{box-sizing:border-box}html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:var(--fs)/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-font-smoothing:antialiased}
 button,input,textarea{font:inherit;color:inherit}
+button{-webkit-tap-highlight-color:transparent}
 html,body{touch-action:manipulation;-webkit-text-size-adjust:100%;text-size-adjust:100%}
-/* The page itself never scrolls or bounces: only the chat (and the chip row) do. */
+/* The page itself never scrolls or bounces: only the chat, the settings and the chip row do. */
 html,body{overflow:hidden;overscroll-behavior:none}
 body{position:fixed;inset:0;width:100%}
 /* 16px stops iPhones zooming in when a box is tapped. */
 input,textarea{font-size:16px}
+.ic{width:20px;height:20px;flex:none;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.ic.sm{width:16px;height:16px}
 .app{display:flex;flex-direction:column;height:100%;height:100dvh;max-width:640px;margin:0 auto;overflow:hidden}
-header{flex:none;display:flex;align-items:center;gap:10px;padding:calc(env(safe-area-inset-top) + 12px) 16px 12px;border-bottom:1px solid var(--line);background:var(--bg);z-index:2;touch-action:none}
-.mark{width:26px;height:26px;border-radius:50%;border:1.5px solid var(--acc);display:grid;place-items:center}
+header{flex:none;display:flex;align-items:center;gap:12px;padding:calc(env(safe-area-inset-top) + 10px) 14px 10px 16px;border-bottom:1px solid var(--line);background:var(--bg);z-index:2;touch-action:none}
+.mark{position:relative;width:30px;height:30px;border-radius:50%;border:1.5px solid var(--acc);display:grid;place-items:center;flex:none}
+.mark::before{content:"";position:absolute;inset:3px;border-radius:50%;border:1px dashed var(--acc);opacity:.45}
 .mark i{width:8px;height:8px;border-radius:50%;background:var(--acc);box-shadow:0 0 10px var(--acc)}
-.who{flex:1;min-width:0}.who b{display:block;font-weight:600;letter-spacing:.02em}
-.pc{font-size:12px;color:var(--ink3);display:flex;align-items:center;gap:6px}
-.dot{width:7px;height:7px;border-radius:50%;background:var(--ink3)}.dot.on{background:var(--ok);box-shadow:0 0 8px var(--ok)}
-.icon{background:none;border:1px solid var(--line);border-radius:10px;height:34px;padding:0 10px;color:var(--ink2);cursor:pointer}
-.icon:active{background:var(--s2)}
-main{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:16px 14px 8px;-webkit-overflow-scrolling:touch}
+.mark.big{width:64px;height:64px;border-width:2px}.mark.big::before{inset:6px}.mark.big i{width:14px;height:14px;box-shadow:0 0 18px var(--acc)}
+@media (prefers-reduced-motion:no-preference){.mark.live::before{animation:spin 14s linear infinite}@keyframes spin{to{transform:rotate(360deg)}}}
+.who{flex:1;min-width:0}.who b{display:block;font-weight:650;letter-spacing:.18em;font-size:15px}
+.pc{font:11px/1.3 var(--mono);color:var(--ink3);display:flex;align-items:center;gap:6px;letter-spacing:.02em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dot{width:7px;height:7px;border-radius:50%;background:var(--ink3);flex:none}.dot.on{background:var(--ok);box-shadow:0 0 8px var(--ok)}
+.iconbtn{display:grid;place-items:center;width:40px;height:40px;border-radius:12px;border:1px solid var(--line);background:var(--s1);color:var(--ink2);cursor:pointer;flex:none}
+.iconbtn:active{background:var(--s2);color:var(--ink)}
+main{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:14px 14px 8px;-webkit-overflow-scrolling:touch}
+.nudge{flex:none;display:flex;align-items:center;gap:10px;margin:10px 14px 0;padding:10px 10px 10px 12px;border:1px solid var(--line);border-left:3px solid var(--acc);background:var(--s1);border-radius:12px;font-size:13px;color:var(--ink2)}
+.nudge span{flex:1}.nudge .mini{flex:none}
 .live{flex:none;position:relative;height:40vh;height:40dvh;background:#000;border-bottom:1px solid var(--line);overflow:hidden;touch-action:none}
 .live[hidden]{display:none}
 .live img:not([src]){visibility:hidden}
@@ -56,35 +69,42 @@ main{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:16p
 .zoom img{max-width:100%;max-height:100%;transform-origin:0 0;will-change:transform;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;pointer-events:none}
 .livebar{position:absolute;left:8px;right:8px;top:8px;display:flex;gap:6px;align-items:center;pointer-events:none}
 .livebar>*{pointer-events:auto}
-.pill{background:#000b;border:1px solid #ffffff22;border-radius:999px;padding:4px 10px;font-size:12px;color:var(--ink);display:flex;align-items:center;gap:6px}
+.pill{background:#000b;border:1px solid #ffffff22;border-radius:999px;padding:5px 11px;font:12px var(--mono);color:#e8ebef;display:flex;align-items:center;gap:6px}
 .pill .dot.on{background:var(--bad);box-shadow:0 0 8px var(--bad)}
 .pill.btn2{cursor:pointer}.grow{flex:1}
-.livemsg{position:absolute;inset:0;display:grid;place-items:center;color:var(--ink3);font-size:13px;text-align:center;padding:24px;pointer-events:none}
-.chip.on{border-color:var(--bad);color:var(--ink)}
-.empty{color:var(--ink3);text-align:center;margin-top:18vh;padding:0 24px}
+.livemsg{position:absolute;inset:0;display:grid;place-items:center;color:#8b949e;font-size:13px;text-align:center;padding:24px;pointer-events:none}
+.chip.on{border-color:var(--bad);color:var(--ink)}.chip.on .ic{color:var(--bad)}
+.empty{text-align:center;margin-top:12vh;padding:0 18px;display:flex;flex-direction:column;align-items:center}
+.empty h2{font-weight:600;font-size:19px;margin:18px 0 4px}.empty p{color:var(--ink3);margin:0 0 18px;font-size:14px}
+.ideas{display:grid;gap:8px;width:100%;max-width:360px}
+.idea{display:flex;align-items:center;gap:10px;text-align:left;border:1px solid var(--line);background:var(--s1);border-radius:12px;padding:11px 12px;color:var(--ink2);cursor:pointer;font-size:14px}
+.idea .ic{color:var(--acc)}.idea:active{background:var(--s2)}
 .row{display:flex;margin:6px 0}.row.user{justify-content:flex-end}
-.bubble{max-width:84%;padding:9px 12px;border-radius:16px;white-space:pre-wrap;word-wrap:break-word}
-.user .bubble{background:var(--acc2);border-bottom-right-radius:5px}
-.assistant .bubble{background:var(--s2);border:1px solid var(--line);border-bottom-left-radius:5px}
+.bubble{padding:9px 13px;border-radius:18px;white-space:pre-wrap;word-wrap:break-word}
+.user .bubble{background:var(--acc2);color:#fff;border-bottom-right-radius:6px}
+.assistant .bubble{background:var(--s1);border:1px solid var(--line);border-bottom-left-radius:6px}
 .pending .bubble{opacity:.6}
-.meta{font-size:11px;color:var(--ink3);margin:2px 4px 0}.user .meta{text-align:right}
-.col{display:flex;flex-direction:column;max-width:84%}.user .col{align-items:flex-end}
-.step{display:flex;gap:8px;align-items:baseline;font-size:13px;color:var(--ink2);margin:3px 6px;padding-left:2px}
+.meta{font:11px var(--mono);color:var(--ink3);margin:3px 6px 0}.user .meta{text-align:right}
+.meta:empty{display:none}
+.col{display:flex;flex-direction:column;max-width:86%}.user .col{align-items:flex-end}
+.step{display:flex;gap:8px;align-items:baseline;font-size:13px;color:var(--ink2);margin:4px 6px;padding-left:2px}
 .step .s{font-size:12px;width:14px;flex:none;text-align:center}.step.ok .s{color:var(--ok)}.step.bad .s{color:var(--bad)}
 .step small{color:var(--ink3);display:block;white-space:pre-wrap;word-break:break-word}
 .card{background:var(--s1);border:1px solid var(--line);border-left:3px solid var(--warn);border-radius:12px;padding:12px;margin:10px 0}
-.card h3{margin:0 0 4px;font-size:13px;font-weight:600;color:var(--warn)}.card p{margin:0 0 10px;white-space:pre-wrap}
+.card h3{margin:0 0 4px;font:600 11px var(--mono);letter-spacing:.12em;text-transform:uppercase;color:var(--warn)}.card p{margin:0 0 10px;white-space:pre-wrap}
 .card.confirm{border-left-color:var(--bad)}.card.confirm h3{color:var(--bad)}
-.card.done{border-left-color:var(--line)}.card.done h3{color:var(--ink3)}
-.btns{display:flex;gap:8px}.btn{flex:1;height:42px;border-radius:10px;border:1px solid var(--line);background:var(--s2);cursor:pointer;font-weight:500}
-.btn.go{background:var(--acc2);border-color:var(--acc2)}.btn.danger{background:#7a2b30;border-color:#93353b}
+.card.done{border-left-color:var(--line2)}.card.done h3{color:var(--ink3)}
+.btns{display:flex;gap:8px}.btn{flex:1;height:44px;border-radius:12px;border:1px solid var(--line);background:var(--s2);cursor:pointer;font-weight:550;display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:0 14px}
+.btn:active{filter:brightness(1.15)}
+.btn.go{background:var(--acc);border-color:var(--acc);color:var(--accink)}.btn.danger{background:#7a2b30;border-color:#93353b;color:#fff}
+.btn.ghost{background:none}
 .btn:disabled{opacity:.5}
-.shot{margin:10px 0}.shot img{width:100%;border-radius:10px;border:1px solid var(--line);display:block}.shot .meta{text-align:left}
-footer{flex:none;border-top:1px solid var(--line);padding:10px 12px calc(env(safe-area-inset-bottom) + 10px);background:var(--bg)}
-.compose{display:flex;gap:8px;align-items:flex-end}
-textarea{flex:1;resize:none;max-height:120px;min-height:44px;border-radius:14px;border:1px solid var(--line);background:var(--s1);padding:11px 13px;outline:none}
-textarea:focus{border-color:var(--acc2)}
-.attach{height:44px;width:44px;flex:none;border-radius:14px;border:1px solid var(--line);background:var(--s1);color:var(--ink2);font-size:20px;cursor:pointer}
+.shot{margin:10px 0}.shot img{width:100%;border-radius:12px;border:1px solid var(--line);display:block}.shot .meta{text-align:left}
+footer{flex:none;border-top:1px solid var(--line);padding:8px 12px calc(env(safe-area-inset-bottom) + 10px);background:var(--bg)}
+.compose{display:flex;gap:6px;align-items:flex-end;border:1px solid var(--line);background:var(--s1);border-radius:22px;padding:4px}
+.compose:focus-within{border-color:var(--acc2)}
+textarea{flex:1;resize:none;max-height:120px;min-height:38px;border:0;background:none;padding:8px 4px;outline:none}
+.attach{height:38px;width:38px;flex:none;border-radius:50%;border:0;background:var(--s2);color:var(--ink2);display:grid;place-items:center;cursor:pointer}
 .attach:disabled{opacity:.4}
 .atts{display:flex;gap:8px;margin-bottom:8px;overflow-x:auto;scrollbar-width:none}.atts::-webkit-scrollbar{display:none}
 .att{flex:none;position:relative;display:flex;align-items:center;gap:6px;max-width:180px;border:1px solid var(--line);background:var(--s1);border-radius:10px;padding:4px 26px 4px 4px;font-size:12px;color:var(--ink2)}
@@ -93,20 +113,66 @@ textarea:focus{border-color:var(--acc2)}
 .att .fi{width:40px;height:40px;border-radius:7px;background:var(--s2);display:grid;place-items:center;font-size:18px}
 .att button{position:absolute;top:2px;right:2px;width:22px;height:22px;border-radius:50%;border:0;background:var(--s2);color:var(--ink2);cursor:pointer;font-size:12px}
 .files{font-size:12px;color:var(--ink2);margin-top:2px}
-.send{height:44px;min-width:64px;border-radius:14px;border:0;background:var(--acc);color:#05262a;font-weight:600;cursor:pointer}
-.send:disabled{opacity:.4}
+.send{height:38px;width:38px;flex:none;border-radius:50%;border:0;background:var(--acc);color:var(--accink);display:grid;place-items:center;cursor:pointer}
+.send:disabled{opacity:.35}
 .tools{display:flex;gap:8px;margin-bottom:8px;overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch}.tools::-webkit-scrollbar{display:none}
-.chip{flex:none;white-space:nowrap;border:1px solid var(--line);background:var(--s1);border-radius:999px;padding:6px 12px;font-size:13px;color:var(--ink2);cursor:pointer}
-.gate{flex:1;display:flex;flex-direction:column;justify-content:center;padding:24px}
-.gate h1{font-size:22px;font-weight:600;margin:16px 0 6px}.gate p{color:var(--ink2);margin:0 0 18px}
-.gate input{width:100%;height:46px;border-radius:12px;border:1px solid var(--line);background:var(--s1);padding:0 14px;margin-bottom:10px;outline:none}
+.tools:empty{display:none}
+.chip{flex:none;display:inline-flex;align-items:center;gap:6px;white-space:nowrap;border:1px solid var(--line);background:var(--s1);border-radius:999px;padding:6px 12px 6px 10px;font-size:13px;color:var(--ink2);cursor:pointer}
+.chip .ic{width:15px;height:15px;color:var(--acc)}
+.gate{flex:1;display:flex;flex-direction:column;justify-content:center;padding:28px 24px calc(env(safe-area-inset-bottom) + 24px)}
+.gate h1{font-size:24px;font-weight:650;margin:20px 0 6px;letter-spacing:-.01em}.gate p{color:var(--ink2);margin:0 0 20px}
+.gate input{width:100%;height:48px;border-radius:12px;border:1px solid var(--line);background:var(--s1);padding:0 14px;margin-bottom:10px;outline:none}
 .gate input:focus{border-color:var(--acc2)}
 .gate .btn{width:100%;flex:none}
 .mt{margin-top:10px}.err{color:var(--bad);font-size:13px;min-height:18px;margin:6px 0}
 .btn.discord{background:#5865f2;border-color:#5865f2;color:#fff}
-.hint{font-size:12px;color:var(--ink3);margin-top:14px}
+.or{display:flex;align-items:center;gap:10px;color:var(--ink3);font:11px var(--mono);letter-spacing:.1em;margin:14px 0}.or::before,.or::after{content:"";flex:1;height:1px;background:var(--line)}
+.hint{font-size:12px;color:var(--ink3);margin-top:16px}
 .viewer{position:fixed;inset:0;background:#000;display:none;z-index:9;touch-action:none}.viewer.open{display:block}
 .viewer .close{position:absolute;top:calc(env(safe-area-inset-top) + 10px);right:12px;z-index:2}
+/* settings */
+.sheet{position:fixed;inset:0;z-index:5;background:var(--bg);display:flex;flex-direction:column;transform:translateX(100%);visibility:hidden;transition:transform .26s cubic-bezier(.2,.8,.2,1),visibility 0s linear .26s}
+.sheet.open{transform:none;visibility:visible;transition:transform .26s cubic-bezier(.2,.8,.2,1)}
+.sheet>header{padding-left:10px}
+.sheet h1{flex:1;margin:0;font-size:17px;font-weight:650}
+.sbody{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;padding:8px 16px calc(env(safe-area-inset-bottom) + 28px)}
+.sbody>*{max-width:608px;margin-left:auto;margin-right:auto}
+.profile{display:flex;align-items:center;gap:14px;padding:14px 4px 6px}
+.avatar{width:48px;height:48px;border-radius:50%;background:var(--s2);border:1px solid var(--line2);display:grid;place-items:center;font-weight:650;font-size:19px;color:var(--acc);flex:none}
+.profile b{display:block;font-size:17px}.profile small{color:var(--ink3);font:12px var(--mono)}
+.cap{font:600 11px var(--mono);letter-spacing:.14em;text-transform:uppercase;color:var(--ink3);margin:22px 4px 8px;display:flex;align-items:center;gap:8px}
+.cap::after{content:"";flex:1;height:1px;background:var(--line)}
+.group{background:var(--s1);border:1px solid var(--line);border-radius:var(--r);overflow:hidden}
+.item{display:flex;align-items:center;gap:12px;padding:12px 14px;min-height:52px}
+.item+.item{border-top:1px solid var(--line)}
+.item>.ic{color:var(--ink3)}
+.item .txt{flex:1;min-width:0}.item .txt b{display:block;font-weight:500}.item .txt small{display:block;color:var(--ink3);font-size:12.5px;line-height:1.35;margin-top:1px}
+.item.tap{cursor:pointer}.item.tap:active{background:var(--s2)}
+.item.stack{flex-direction:column;align-items:stretch;gap:10px}
+.item.red b{color:var(--bad)}.item.red>.ic{color:var(--bad)}
+.tag{font:600 10px var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--acc);border:1px solid var(--acc2);border-radius:6px;padding:1px 5px;margin-left:6px;vertical-align:1px}
+.tag.mute{color:var(--ink3);border-color:var(--line2)}
+.switch{position:relative;width:46px;height:28px;flex:none;border-radius:999px;border:1px solid var(--line2);background:var(--s3);cursor:pointer;padding:0;transition:background .18s}
+.switch::after{content:"";position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;background:var(--ink2);transition:transform .18s,background .18s}
+.switch[aria-checked=true]{background:var(--acc2);border-color:var(--acc2)}
+.switch[aria-checked=true]::after{transform:translateX(18px);background:#fff}
+.switch:disabled{opacity:.4}
+.seg{display:flex;background:var(--s2);border:1px solid var(--line);border-radius:10px;padding:3px;gap:3px}
+.seg button{flex:1;height:32px;border:0;border-radius:7px;background:none;color:var(--ink2);font-size:13px;cursor:pointer;white-space:nowrap}
+.seg button[aria-pressed=true]{background:var(--s1);color:var(--ink);box-shadow:0 0 0 1px var(--line2)}
+.swatches{display:flex;gap:10px;flex-wrap:wrap}
+.sw{width:34px;height:34px;border-radius:50%;border:2px solid transparent;background:none;cursor:pointer;padding:0;display:grid;place-items:center}
+.sw[aria-pressed=true]{border-color:var(--ink)}
+.sw i{width:24px;height:24px;border-radius:50%;display:block}
+.mini{height:32px;border-radius:9px;border:1px solid var(--line2);background:var(--s2);padding:0 11px;font-size:13px;cursor:pointer;color:var(--ink);display:inline-flex;align-items:center;gap:6px;flex:none}
+.mini.icon{width:32px;padding:0;justify-content:center;color:var(--ink3)}
+.mini.go{background:var(--acc);border-color:var(--acc);color:var(--accink);font-weight:600}
+.field{width:100%;height:42px;border-radius:10px;border:1px solid var(--line);background:var(--s2);padding:0 12px;outline:none}
+.field:focus{border-color:var(--acc2)}
+.note{font-size:12.5px;color:var(--ink3);margin:8px 4px 0;line-height:1.4}
+.lock{position:fixed;inset:0;z-index:8;background:var(--bg);display:flex;flex-direction:column;align-items:center;justify-content:center;padding:24px;text-align:center}
+.lock h1{font-size:21px;font-weight:650;margin:20px 0 4px}.lock p{color:var(--ink3);margin:0 0 22px}
+.lock .btn{width:100%;max-width:320px;flex:none}
 :focus-visible{outline:2px solid var(--acc);outline-offset:2px}
 @media (prefers-reduced-motion:no-preference){.row,.card,.step{animation:in .18s ease-out}@keyframes in{from{opacity:0;transform:translateY(4px)}}}
 </style>
@@ -154,13 +220,301 @@ function kek(secret,salt,it){return crypto.subtle.importKey("raw",te.encode(secr
 function unwrapW(w,secret){return kek(secret,unb64(w.salt),w.iterations).then(function(k){return crypto.subtle.decrypt({name:"AES-GCM",iv:unb64(w.iv),additionalData:te.encode("bev-vault-v1")},k,unb64(w.ct));}).then(function(b){return new Uint8Array(b);});}
 function normRecovery(s){return s.toUpperCase().replace(/[\s-]+/g,"").replace(/O/g,"0").replace(/[IL]/g,"1").replace(/U/g,"V");}
 function unlockVault(vault,secret){var n=normRecovery(secret);var tryPass=function(){return unwrapW(vault.passphrase,secret);};if(/^[0-9A-HJKMNP-TV-Z]{32}$/.test(n))return unwrapW(vault.recovery,n).catch(tryPass);return tryPass();}
-function phoneKey(dek){return crypto.subtle.importKey("raw",dek,"HKDF",false,["deriveKey"]).then(function(base){return crypto.subtle.deriveKey({name:"HKDF",hash:"SHA-256",salt:new Uint8Array(0),info:te.encode("bev-phone-v1")},base,{name:"AES-GCM",length:256},false,["encrypt","decrypt"]);});}
+// The phone key's raw bits only exist briefly: to make it, or to seal it to a passkey.
+function phoneKeyBits(dek){return crypto.subtle.importKey("raw",dek,"HKDF",false,["deriveBits"]).then(function(base){return crypto.subtle.deriveBits({name:"HKDF",hash:"SHA-256",salt:new Uint8Array(0),info:te.encode("bev-phone-v1")},base,256);}).then(function(b){return new Uint8Array(b);});}
+function rawPhoneKey(raw){return crypto.subtle.importKey("raw",raw,{name:"AES-GCM"},false,["encrypt","decrypt"]);}
+function phoneKey(dek){return phoneKeyBits(dek).then(rawPhoneKey);}
 function aad(dir){return te.encode("bev-phone:"+dir+":"+userId);}
 function seal(obj){var iv=rand(12);return crypto.subtle.encrypt({name:"AES-GCM",iv:iv,additionalData:aad("to_pc")},key,te.encode(JSON.stringify(obj))).then(function(ct){return {iv:b64(iv),ct:b64(new Uint8Array(ct))};});}
 function openMsg(m){return crypto.subtle.decrypt({name:"AES-GCM",iv:unb64(m.iv),additionalData:aad("to_phone")},key,unb64(m.ct)).then(function(pt){return JSON.parse(td.decode(pt));});}
 function sendToPc(obj){obj.t=Date.now();return seal(obj).then(function(e){return api("/phone/messages",{method:"POST",body:{dir:"to_pc",iv:e.iv,ct:e.ct}});});}
 
-function signOut(){if(live.on&&live.panel)stopLive();var t=token;token=null;localStorage.removeItem("bev_token");kvSet("key",undefined);kvSet("user",undefined);if(t)fetch("/auth/logout",{method:"POST",headers:{authorization:"Bearer "+t}}).catch(function(){});stopPolling();gateSignIn();}
+function signOut(){closeSettings();hideLock();if(live.on&&live.panel)stopLive();passkeys=[];key=null;userId=null;var t=token;token=null;localStorage.removeItem("bev_token");kvSet("key",undefined);kvSet("user",undefined);if(t)fetch("/auth/logout",{method:"POST",headers:{authorization:"Bearer "+t}}).catch(function(){});stopPolling();gateSignIn();}
+
+
+// ---- icons (drawn, never HTML)
+var NS="http://www.w3.org/2000/svg";
+var ICONS={
+  gear:["M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z","M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"],
+  back:["M15 18l-6-6 6-6"],
+  x:["M6 6l12 12","M18 6L6 18"],
+  monitor:["M3 4h18v12H3z","M8 20h8","M12 16v4"],
+  camera:["M4 7h3l2-3h6l2 3h3v12H4z","M12 16.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7z"],
+  playpause:["M4 5l9 7-9 7z","M16 5v14","M20 5v14"],
+  next:["M5 5l10 7-10 7z","M19 5v14"],
+  mute:["M11 5L6 9H2v6h4l5 4z","M22 9l-6 6","M16 9l6 6"],
+  lock:["M5 11h14v10H5z","M8 11V7a4 4 0 0 1 8 0v4"],
+  clock:["M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z","M12 7v5l3 2"],
+  plus:["M12 5v14","M5 12h14"],
+  send:["M5 12h14","M13 6l6 6-6 6"],
+  bolt:["M13 2L4 14h7l-1 8 9-12h-7z"],
+  key:["M8 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8z","M12 12h9","M18 12v3","M21 12v2"],
+  trash:["M4 7h16","M9 7V4h6v3","M6 7l1 13h10l1-13"],
+  phone:["M7 2h10v20H7z","M11 18h2"],
+  logout:["M15 4h4v16h-4","M10 8l-4 4 4 4","M6 12h10"],
+  shield:["M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"],
+  info:["M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z","M12 11v5","M12 8h.01"],
+  home:["M3 11l9-7 9 7","M5 10v10h14V10"],
+  search:["M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14z","M20 20l-4-4"],
+  music:["M9 18V5l11-2v13","M6 21a3 3 0 1 0 0-6 3 3 0 0 0 0 6z","M17 19a3 3 0 1 0 0-6 3 3 0 0 0 0 6z"],
+  download:["M12 4v11","M7 10l5 5 5-5","M5 20h14"]
+};
+function ic(n,cls){var s=document.createElementNS(NS,"svg");s.setAttribute("viewBox","0 0 24 24");s.setAttribute("class","ic"+(cls?" "+cls:""));s.setAttribute("aria-hidden","true");(ICONS[n]||[]).forEach(function(d){var p=document.createElementNS(NS,"path");p.setAttribute("d",d);s.appendChild(p);});return s;}
+
+// ---- settings for this phone (kept in this browser only)
+var DEFAULT_QUICK=[["playpause","Play / pause","Play or pause the music"],["next","Next track","Skip to the next track"],["mute","Mute","Mute the PC's sound"],["lock","Lock PC","Lock my PC"],["clock","Today","What did I do today?"]];
+var ACCENTS={cyan:["#4fb8c4","#24707a"],blue:["#6aa6f5","#2d5e9c"],green:["#5cc28a","#2b7550"],amber:["#e0b252","#86671f"],red:["#ec6f74","#8f3238"],violet:["#a990f2","#5a4796"]};
+var THEME_BG={dark:"#0a0c0f",black:"#000000",light:"#f3f5f7"};
+var PREF_DEFAULTS={theme:"dark",accent:"cyan",text:"m",motion:true,steps:true,times:true,enterSend:false,lock:false,lockAfter:60,display:"current",video:true,awake:true,sound:true,replySound:false,vibrate:true,hidden:[],custom:[],clearedAt:0,noNudge:false};
+function loadPrefs(){var p={};try{p=JSON.parse(localStorage.getItem("bev_prefs")||"{}")||{};}catch(e){}var out={};for(var k in PREF_DEFAULTS)out[k]=(k in p&&typeof p[k]===typeof PREF_DEFAULTS[k]&&Array.isArray(p[k])===Array.isArray(PREF_DEFAULTS[k]))?p[k]:PREF_DEFAULTS[k];if(!ACCENTS[out.accent])out.accent="cyan";if(!THEME_BG[out.theme])out.theme="dark";return out;}
+var prefs=loadPrefs();
+function applyPrefs(){var d=document.documentElement,a=ACCENTS[prefs.accent];d.setAttribute("data-theme",prefs.theme);d.setAttribute("data-text",prefs.text);d.setAttribute("data-motion",prefs.motion?"on":"off");d.style.setProperty("--acc",a[0]);d.style.setProperty("--acc2",a[1]);var m=document.querySelector('meta[name="theme-color"]');if(m)m.setAttribute("content",THEME_BG[prefs.theme]);}
+function savePrefs(){try{localStorage.setItem("bev_prefs",JSON.stringify(prefs));}catch(e){}applyPrefs();if(typeof renderTools==="function")renderTools();render();}
+applyPrefs();
+function deviceName(){var u=navigator.userAgent;return /iPhone/.test(u)?"iPhone":/iPad/.test(u)?"iPad":/Android/.test(u)?"Android phone":"Phone (browser)";}
+
+// ---- alerts: a short tone and a buzz while BEV is open on the phone
+var actx=null;
+function wakeAudio(){try{if(!actx&&(window.AudioContext||window.webkitAudioContext))actx=new (window.AudioContext||window.webkitAudioContext)();else if(actx&&actx.state==="suspended")actx.resume();}catch(e){}}
+document.addEventListener("touchend",wakeAudio,{passive:true});document.addEventListener("click",wakeAudio);
+function tone(f,at,len,vol){var o=actx.createOscillator(),g=actx.createGain();o.type="sine";o.frequency.value=f;g.gain.setValueAtTime(0,at);g.gain.linearRampToValueAtTime(vol,at+0.015);g.gain.exponentialRampToValueAtTime(0.0001,at+len);o.connect(g);g.connect(actx.destination);o.start(at);o.stop(at+len+0.02);}
+function alertMe(kind){
+  var loud=kind==="approval"?prefs.sound:prefs.replySound;
+  if(loud&&actx&&actx.state==="running"){var t=actx.currentTime;if(kind==="approval"){tone(880,t,0.16,0.18);tone(660,t+0.18,0.22,0.18);}else tone(740,t,0.12,0.08);}
+  if(prefs.vibrate&&navigator.vibrate&&!document.hidden){try{navigator.vibrate(kind==="approval"?[80,60,80]:25);}catch(e){}}
+}
+
+// ---- keep the phone awake while watching the live screen
+var wake=null;
+function wakeOn(){if(!prefs.awake||!navigator.wakeLock||wake||document.hidden)return;navigator.wakeLock.request("screen").then(function(l){wake=l;l.addEventListener("release",function(){if(wake===l)wake=null;});}).catch(function(){});}
+function wakeOff(){if(wake){var w=wake;wake=null;w.release().catch(function(){});}}
+
+// ---- passkeys (Face ID, fingerprint, phone passcode)
+var PK=!!(window.PublicKeyCredential&&navigator.credentials&&navigator.credentials.create);
+var PRF_SALT=te.encode("bev-phone-unlock-v1");
+var passkeys=[];
+function unb64url(s){s=String(s).replace(/-/g,"+").replace(/_/g,"/");while(s.length%4)s+="=";return unb64(s);}
+function u8(b){return new Uint8Array(b);}
+function assertionOut(c){var r=c.response;return {id:c.id,clientDataJSON:b64url(u8(r.clientDataJSON)),authenticatorData:b64url(u8(r.authenticatorData)),signature:b64url(u8(r.signature)),userHandle:r.userHandle&&r.userHandle.byteLength?b64url(u8(r.userHandle)):null};}
+function prfOut(c){try{var x=c.getClientExtensionResults();return x&&x.prf&&x.prf.results&&x.prf.results.first?u8(x.prf.results.first):null;}catch(e){return null;}}
+function prfWrapKey(out){return crypto.subtle.importKey("raw",out,"HKDF",false,["deriveKey"]).then(function(b){return crypto.subtle.deriveKey({name:"HKDF",hash:"SHA-256",salt:new Uint8Array(0),info:te.encode("bev-phone-prf-v1")},b,{name:"AES-GCM",length:256},false,["encrypt","decrypt"]);});}
+function sealUnlock(raw,out){var iv=rand(12);return prfWrapKey(out).then(function(k){return crypto.subtle.encrypt({name:"AES-GCM",iv:iv,additionalData:te.encode("bev-prf:"+userId)},k,raw);}).then(function(ct){return {v:1,iv:b64url(iv),ct:b64url(u8(ct))};});}
+function openUnlock(blob,out,uid){return prfWrapKey(out).then(function(k){return crypto.subtle.decrypt({name:"AES-GCM",iv:unb64url(blob.iv),additionalData:te.encode("bev-prf:"+uid)},k,unb64url(blob.ct));}).then(function(raw){return rawPhoneKey(u8(raw));});}
+function pkErr(e){var n=e&&e.name;if(n==="NotAllowedError"||n==="AbortError")return "Cancelled. Tap to try again.";if(n==="InvalidStateError")return "This phone already has a passkey for BEV.";if(n==="SecurityError")return "Passkeys don't work on this address.";return (e&&e.message)||"That didn't work.";}
+function pkGet(o,allow){return navigator.credentials.get({publicKey:{challenge:unb64url(o.challenge),rpId:o.rpId,timeout:60000,userVerification:"required",allowCredentials:(allow||[]).map(function(id){return {type:"public-key",id:unb64url(id)};}),extensions:{prf:{eval:{first:PRF_SALT}}}}});}
+// iPhones only show the passkey sheet straight after a tap, so each challenge is
+// fetched before the button is pressed and used at once when it is.
+function prep(path,signedIn){var x={o:null,at:0,path:path,signedIn:signedIn};x.p=(signedIn?api(path,{method:"POST"}):fetch(path,{method:"POST"}).then(function(r){return r.json();})).then(function(o){if(o&&o.challenge){x.o=o;x.at=Date.now();}return o;}).catch(function(e){x.e=e;return null;});return x;}
+function take(x){if(x&&x.o&&Date.now()-x.at<240000){var o=x.o;x.o=null;return o;}return null;}
+function later(x){return (x&&x.p?x.p:Promise.resolve(null)).then(function(o){if(!o||!o.challenge)throw (x&&x.e)||new Error("Couldn't reach BEV. Check your connection.");x.o=null;return o;});}
+function phoneKeyFromPassphrase(pass){return api("/vault").then(function(r){return unlockVault(r.vault,pass).catch(function(){throw new Error("That passphrase or recovery key didn't work.");});}).then(phoneKeyBits);}
+function loadPasskeys(){if(!token)return Promise.resolve(passkeys);return api("/passkeys").then(function(j){passkeys=j.passkeys||[];return passkeys;}).catch(function(){return passkeys;});}
+
+var signPrep=null;
+function signInPasskey(btn,err){
+  err.textContent="";
+  var o=take(signPrep);
+  var p=o?pkGet(o):later(signPrep).then(function(o2){return pkGet(o2);});
+  btn.disabled=true;
+  p.then(function(c){var out=prfOut(c);return fetch("/auth/passkey",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({assertion:assertionOut(c),device:deviceName()+" (passkey)"})}).then(function(r){return r.json().then(function(j){if(!r.ok||!j.token)throw new Error(j.error||"Sign-in failed");return {j:j,out:out};});});})
+  .then(function(x){token=x.j.token;localStorage.setItem("bev_token",token);var uid=x.j.user&&x.j.user.id;
+    if(!x.j.unlock||!x.out||!uid)return;
+    return openUnlock(x.j.unlock,x.out,uid).then(function(k){key=k;return kvSet("user",uid).then(function(){return kvSet("key",k);});},function(){});})
+  .then(function(){return boot();})
+  .catch(function(e){btn.disabled=false;err.textContent=pkErr(e);signPrep=prep("/auth/passkey/options",false);});
+}
+
+var regPrep=null;
+function addPasskey(done){
+  var o=take(regPrep),made;
+  function create(o){return navigator.credentials.create({publicKey:{challenge:unb64url(o.challenge),rp:o.rp,user:{id:unb64url(o.user.id),name:o.user.name,displayName:o.user.displayName},
+    pubKeyCredParams:[{type:"public-key",alg:-7},{type:"public-key",alg:-257}],timeout:60000,attestation:"none",
+    authenticatorSelection:{residentKey:"required",requireResidentKey:true,userVerification:"required"},
+    excludeCredentials:(o.exclude||[]).map(function(id){return {type:"public-key",id:unb64url(id)};}),
+    extensions:{prf:{eval:{first:PRF_SALT}}}}});}
+  (o?create(o):later(regPrep).then(create)).then(function(c){made=c;var r=c.response;
+    if(!r.getPublicKey||!r.getAuthenticatorData)throw new Error("This browser can't add passkeys for BEV yet. Update it and try again.");
+    var pub=r.getPublicKey();if(!pub)throw new Error("This passkey uses a kind of key BEV doesn't support.");
+    return api("/passkeys",{method:"POST",body:{id:c.id,clientDataJSON:b64url(u8(r.clientDataJSON)),authenticatorData:b64url(u8(r.getAuthenticatorData())),publicKey:b64url(u8(pub)),alg:r.getPublicKeyAlgorithm(),name:deviceName()}});
+  }).then(function(j){passkeys=j.passkeys||passkeys;var x={};try{x=made.getClientExtensionResults().prf||{};}catch(e){}
+    done(null,{id:made.id,prf:!!(x.enabled||x.results),out:x.results&&x.results.first?u8(x.results.first):null});
+  }).catch(function(e){done(pkErr(e));}).then(function(){regPrep=prep("/passkeys/options",true);});
+}
+/** Seal this phone's encryption key so that passkey can unlock BEV too. */
+function enableUnlock(id,pass,out){
+  var got=out?Promise.resolve(out):pkGet({challenge:b64url(rand(32)),rpId:location.hostname},[id]).then(function(c){var o=prfOut(c);if(!o)throw new Error("This passkey can't unlock BEV on this phone, but it still signs you in.");return o;});
+  return got.then(function(o){return phoneKeyFromPassphrase(pass).then(function(raw){return sealUnlock(raw,o);});})
+    .then(function(blob){return api("/passkeys/"+encodeURIComponent(id),{method:"PATCH",body:{unlock:blob}});}).then(function(j){passkeys=j.passkeys||passkeys;});
+}
+
+// ---- app lock: ask for the passkey when BEV is opened
+var lockEl=null,hiddenAt=0,checkPrep=null;
+function lockOn(){return prefs.lock&&PK&&!!token;}
+function showLock(){
+  if(lockEl||!lockOn())return;
+  checkPrep=prep("/passkeys/check/options",true);
+  var err=h("div",{class:"err",role:"alert"});
+  var b=h("button",{class:"btn go",type:"button"},[ic("key"),"Unlock"]);
+  b.addEventListener("click",function(){unlockApp(b,err);});
+  lockEl=h("div",{class:"lock",role:"dialog","aria-modal":"true","aria-label":"BEV is locked"},[logo(true),h("h1",{text:"BEV is locked"}),h("p",{text:"Use Face ID, your fingerprint or your phone's passcode."}),err,b,h("button",{class:"btn ghost mt",type:"button",on:{click:function(){if(confirm("Sign out of BEV on this phone?"))signOut();}}},["Sign out"])]);
+  document.body.appendChild(lockEl);
+}
+function hideLock(){if(lockEl){lockEl.remove();lockEl=null;}hiddenAt=0;}
+function unlockApp(b,err){
+  err.textContent="";
+  var o=take(checkPrep);
+  var p=o?pkGet(o,o.allow):later(checkPrep).then(function(o2){return pkGet(o2,o2.allow);});
+  b.disabled=true;
+  p.then(function(c){var out=prfOut(c);return api("/passkeys/check",{method:"POST",body:{assertion:assertionOut(c)}}).then(function(j){
+      if(!key&&j.unlock&&out)return openUnlock(j.unlock,out,userId).then(function(k){key=k;return kvSet("key",k);}).catch(function(){});});})
+  .then(hideLock)
+  .catch(function(e){
+    // No passkeys left on the account: the lock can't work, so turn it off.
+    if(checkPrep&&checkPrep.e&&/add a passkey first/.test(checkPrep.e.message||"")){prefs.lock=false;savePrefs();hideLock();return;}
+    b.disabled=false;err.textContent=pkErr(e);checkPrep=prep("/passkeys/check/options",true);});
+}
+document.addEventListener("visibilitychange",function(){if(document.hidden){if(!hiddenAt)hiddenAt=Date.now();wakeOff();}else{if(lockOn()&&key&&hiddenAt&&Date.now()-hiddenAt>=prefs.lockAfter*1000)showLock();if(!lockEl)hiddenAt=0;if(live.on)wakeOn();}});
+
+// ---- settings
+var sheet=null,sbody=null,devices=[],pk={busy:false,err:"",offer:null,out:null,msg:""};
+function sw(on,fn,dis,label){var b=h("button",{class:"switch",type:"button",role:"switch","aria-checked":on?"true":"false","aria-label":label||"",disabled:!!dis});b.addEventListener("click",function(){fn(!on);});return b;}
+function tag(t,mute){return h("span",{class:"tag"+(mute?" mute":""),text:t});}
+function item(icon,title,sub,right,opts){opts=opts||{};var el=h("div",{class:"item"+(opts.cls?" "+opts.cls:"")},[icon?ic(icon):null,h("div",{class:"txt"},[h("b",{},Array.isArray(title)?title:[title]),sub?h("small",{text:sub}):null]),right||null]);
+  if(opts.tap){el.classList.add("tap");el.setAttribute("role","button");el.tabIndex=0;el.addEventListener("click",opts.tap);el.addEventListener("keydown",function(e){if(e.key==="Enter"||e.key===" "){e.preventDefault();opts.tap();}});}return el;}
+function stack(title,sub,ctl){return h("div",{class:"item stack"},[h("div",{class:"txt"},[h("b",{text:title}),sub?h("small",{text:sub}):null]),ctl]);}
+function seg(opts,val,fn,label){return h("div",{class:"seg",role:"group","aria-label":label||""},opts.map(function(o){return h("button",{type:"button","aria-pressed":String(o[0])===String(val)?"true":"false",on:{click:function(){fn(o[0]);}}},[o[1]]);}));}
+function cap(t){return h("div",{class:"cap",text:t});}
+function group(kids){return h("div",{class:"group"},kids);}
+function set(k){return function(v){prefs[k]=v;savePrefs();renderSettings();};}
+function when(t){return new Date(t).toLocaleDateString([], {day:"numeric",month:"short",year:"numeric"});}
+
+function openSettings(){
+  if(!sheet){
+    sbody=h("div",{class:"sbody"});
+    sheet=h("section",{class:"sheet",role:"dialog","aria-modal":"true","aria-label":"Settings"},[
+      h("header",{},[h("button",{class:"iconbtn",type:"button","aria-label":"Back",on:{click:function(){history.back();}}},[ic("back")]),h("h1",{text:"Settings"})]),sbody]);
+    document.body.appendChild(sheet);
+    sbody.addEventListener("touchmove",function(e){e.stopPropagation();},{passive:true});
+  }
+  pk.err="";pk.msg="";
+  renderSettings();
+  if(!sheet.classList.contains("open")){history.pushState({bevSettings:1},"");sheet.classList.add("open");}
+  if(PK)regPrep=prep("/passkeys/options",true);
+  Promise.all([loadPasskeys(),api("/me").then(function(m){devices=m.devices||[];userName=m.user.name||userName;}).catch(function(){})]).then(renderSettings);
+}
+function closeSettings(){if(sheet)sheet.classList.remove("open");}
+window.addEventListener("popstate",function(){if(sheet&&sheet.classList.contains("open"))closeSettings();});
+
+function renderSettings(){
+  if(!sbody)return;
+  var y=sbody.scrollTop;sbody.textContent="";
+  var add=function(n){sbody.appendChild(n);};
+  add(h("div",{class:"profile"},[h("div",{class:"avatar",text:(userName||"B").trim().charAt(0).toUpperCase()}),h("div",{},[h("b",{text:userName||"Signed in"}),h("small",{text:statusText?statusText.textContent+(statusText.title?". "+statusText.title:""):""})])]));
+
+  // Passkeys
+  add(cap("Passkeys"));
+  var pkRows=[];
+  if(!PK)pkRows.push(item("key","Not available here","This browser can't use passkeys. Open BEV in Safari or Chrome."));
+  else{
+    passkeys.forEach(function(p){
+      var rm=h("button",{class:"mini icon",type:"button","aria-label":"Remove "+p.name,on:{click:function(){
+        if(!confirm("Remove the passkey “"+p.name+"”? You can still sign in with Discord."))return;
+        api("/passkeys/"+encodeURIComponent(p.id),{method:"DELETE"}).then(function(j){passkeys=j.passkeys||[];if(!passkeys.length&&prefs.lock){prefs.lock=false;savePrefs();}renderSettings();}).catch(function(e){pk.err=e.message;renderSettings();});}}},[ic("trash","sm")]);
+      var also=!p.unlocks?h("button",{class:"mini",type:"button",on:{click:function(){pk.offer=p.id;pk.out=null;pk.err="";renderSettings();}}},["Unlock too"]):null;
+      pkRows.push(item("key",[p.name,p.unlocks?tag("Unlocks"):null],"Added "+when(p.created_at)+(p.last_used?" · used "+ago(p.last_used):""),h("div",{class:"btns"},[also,rm].filter(Boolean))));
+      if(pk.offer===p.id)pkRows.push(unlockForm(p.id));
+    });
+    pkRows.push(item("plus",pk.busy?"Waiting for your passkey…":"Add a passkey","Sign in with Face ID or your fingerprint instead of Discord.",null,{tap:function(){
+      if(pk.busy)return;pk.busy=true;pk.err="";pk.msg="";renderSettings();
+      addPasskey(function(err,r){pk.busy=false;if(err){pk.err=err;}else{pk.msg="Passkey added. Next time, tap “Sign in with a passkey”.";if(r.prf){pk.offer=r.id;pk.out=r.out;}}renderSettings();});}}));
+  }
+  add(group(pkRows));
+  if(pk.err)add(h("div",{class:"err note",role:"alert",text:pk.err}));
+  if(pk.msg)add(h("p",{class:"note",text:pk.msg}));
+  add(h("p",{class:"note",text:"Your phone keeps the passkey (in iCloud Keychain or Google Password Manager). BEV only stores a public key, which can't sign anyone in by itself. Accounts are still made with Discord."}));
+
+  // Security
+  add(cap("Security"));
+  var sec=[item("shield","Lock BEV with your passkey",passkeys.length?"Ask for Face ID or your fingerprint when you open BEV.":"Add a passkey first.",sw(prefs.lock&&passkeys.length>0,function(v){prefs.lock=v;savePrefs();renderSettings();},!passkeys.length||!PK,"Lock BEV with your passkey"))];
+  if(prefs.lock&&passkeys.length)sec.push(stack("Lock after leaving BEV",null,seg([[0,"Right away"],[60,"1 min"],[300,"5 min"],[900,"15 min"]],prefs.lockAfter,set("lockAfter"),"Lock after")));
+  sec.push(item("lock","Forget the key on this phone","Next time you'll need your passphrase, or a passkey that unlocks BEV.",null,{tap:function(){
+    if(!confirm("Forget the encryption key on this phone?"))return;key=null;kvSet("key",undefined);closeSettings();stopPolling();if(live.on&&live.panel)stopLive();boot();}}));
+  add(group(sec));
+
+  // Devices
+  add(cap("Signed-in devices"));
+  var dv=devices.map(function(d){
+    var out=d.current?null:h("button",{class:"mini",type:"button",on:{click:function(){if(!confirm("Sign out “"+d.device+"”?"))return;api("/sessions/"+d.id,{method:"DELETE"}).then(function(){devices=devices.filter(function(x){return x!==d;});renderSettings();}).catch(function(){});}}},["Sign out"]);
+    return item(/phone|iphone|ipad|android/i.test(d.device)?"phone":"monitor",[d.device,d.current?tag("This one"):null],"Active "+ago(d.last_used)+" · since "+when(d.created_at),out);});
+  if(!dv.length)dv.push(item("monitor","Loading…"));
+  if(devices.length>1)dv.push(item("logout","Sign out everywhere else","Every other phone and PC will need to sign in again.",null,{cls:"red",tap:function(){if(!confirm("Sign out every other device?"))return;api("/sessions",{method:"DELETE"}).then(function(){devices=devices.filter(function(d){return d.current;});renderSettings();}).catch(function(){});}}));
+  add(group(dv));
+
+  // Chat
+  add(cap("Chat"));
+  add(group([
+    stack("Text size",null,seg([["s","Small"],["m","Normal"],["l","Large"]],prefs.text,set("text"),"Text size")),
+    item(null,"Show what BEV is doing","Each step BEV takes on your PC, like opening an app.",sw(prefs.steps,set("steps"),false,"Show what BEV is doing")),
+    item(null,"Show times",null,sw(prefs.times,set("times"),false,"Show times")),
+    item(null,"Return key sends","Off: Return starts a new line and you tap the arrow to send.",sw(prefs.enterSend,set("enterSend"),false,"Return key sends")),
+    item("trash","Clear the chat on this phone","Hides what's here now. BEV on your PC keeps its history.",null,{tap:function(){if(!confirm("Clear the chat on this phone?"))return;prefs.clearedAt=Date.now();savePrefs();renderSettings();}})
+  ]));
+
+  // Quick buttons
+  add(cap("Quick buttons"));
+  var qb=DEFAULT_QUICK.map(function(q){var on=prefs.hidden.indexOf(q[1])<0;return item(q[0],q[1],"“"+q[2]+"”",sw(on,function(v){prefs.hidden=prefs.hidden.filter(function(x){return x!==q[1];});if(!v)prefs.hidden.push(q[1]);savePrefs();renderSettings();},false,q[1]));});
+  prefs.custom.forEach(function(c){qb.push(item("bolt",c.label,"“"+c.text+"”",h("button",{class:"mini icon",type:"button","aria-label":"Remove "+c.label,on:{click:function(){prefs.custom=prefs.custom.filter(function(x){return x!==c;});savePrefs();renderSettings();}}},[ic("trash","sm")])));});
+  if(prefs.custom.length<8){
+    var lab=h("input",{class:"field",maxlength:"24",placeholder:"Button name, e.g. Open Spotify","aria-label":"Button name"});
+    var txt=h("input",{class:"field",maxlength:"300",placeholder:"What to ask BEV","aria-label":"What to ask BEV",enterkeyhint:"done"});
+    var addb=h("button",{class:"mini go",type:"button"},[ic("plus","sm"),"Add button"]);
+    addb.addEventListener("click",function(){var l=lab.value.trim(),t=txt.value.trim();if(!l||!t){(l?txt:lab).focus();return;}prefs.custom.push({id:newId(),label:l.slice(0,24),text:t.slice(0,300)});savePrefs();renderSettings();});
+    qb.push(h("div",{class:"item stack"},[h("div",{class:"txt"},[h("b",{text:"Add your own"}),h("small",{text:"A one-tap button for anything you ask BEV often."})]),lab,txt,h("div",{},[addb])]));
+  }
+  add(group(qb));
+
+  // Live screen
+  add(cap("Live screen"));
+  var lv=[stack("Start on",null,seg([["current","Active screen"],["all","All"],["primary","Main"]],prefs.display,function(v){prefs.display=v;if(!live.on)live.display=v;savePrefs();renderSettings();},"Start the live screen on")),
+    item(null,"Live video","Smooth video when it can connect. Off sends a picture every second instead, which uses less data.",sw(prefs.video,function(v){prefs.video=v;savePrefs();if(live.on){if(v)rtcStart();else{rtcStop(true);pollFrame();}}renderSettings();},false,"Live video"))];
+  if(navigator.wakeLock)lv.push(item(null,"Keep the phone awake","Stops the screen dimming while you watch.",sw(prefs.awake,function(v){prefs.awake=v;savePrefs();if(live.on){if(v)wakeOn();else wakeOff();}renderSettings();},false,"Keep the phone awake")));
+  add(group(lv));
+
+  // Alerts
+  add(cap("Alerts"));
+  var al=[item(null,"Sound when BEV needs your OK",null,sw(prefs.sound,function(v){prefs.sound=v;savePrefs();wakeAudio();if(v)setTimeout(function(){alertMe("approval");},60);renderSettings();},false,"Sound when BEV needs your OK")),
+    item(null,"Sound when BEV replies",null,sw(prefs.replySound,function(v){prefs.replySound=v;savePrefs();wakeAudio();if(v)setTimeout(function(){alertMe("reply");},60);renderSettings();},false,"Sound when BEV replies"))];
+  if(navigator.vibrate)al.push(item(null,"Vibrate",null,sw(prefs.vibrate,set("vibrate"),false,"Vibrate")));
+  add(group(al));
+  add(h("p",{class:"note",text:"Alerts play while BEV is open on your phone. For alerts when it's closed, BEV can message you on Telegram from your PC."}));
+
+  // Appearance
+  add(cap("Appearance"));
+  add(group([
+    stack("Theme",null,seg([["dark","Dark"],["black","Black"],["light","Light"]],prefs.theme,set("theme"),"Theme")),
+    stack("Accent colour",null,h("div",{class:"swatches",role:"group","aria-label":"Accent colour"},Object.keys(ACCENTS).map(function(k){var s=h("button",{class:"sw",type:"button","aria-label":k,"aria-pressed":prefs.accent===k?"true":"false",on:{click:function(){prefs.accent=k;savePrefs();renderSettings();}}},[h("i")]);s.firstChild.style.background=ACCENTS[k][0];return s;}))),
+    item(null,"Animations",null,sw(prefs.motion,set("motion"),false,"Animations"))
+  ]));
+
+  // About
+  add(cap("About"));
+  var ab=[];
+  var standalone=window.matchMedia("(display-mode: standalone)").matches||navigator.standalone;
+  if(!standalone)ab.push(item("home","Add BEV to your home screen",/iPhone|iPad/.test(navigator.userAgent)?"In Safari, tap Share, then “Add to Home Screen”. It opens full screen like an app.":"In Chrome, open the ⋮ menu, then “Add to Home screen”."));
+  ab.push(item("shield","End-to-end encrypted","Messages, pictures and the live screen are locked on your phone and PC. The BEV service only passes them along."));
+  ab.push(item("logout","Sign out of this phone",null,null,{cls:"red",tap:function(){if(confirm("Sign out of BEV on this phone?")){closeSettings();signOut();}}}));
+  add(group(ab));
+  sbody.scrollTop=y;
+}
+function unlockForm(id){
+  var input=h("input",{class:"field",type:"password",autocomplete:"current-password",placeholder:"Passphrase or recovery key","aria-label":"Passphrase or recovery key"});
+  var go=h("button",{class:"mini go",type:"button"},["Turn on"]);
+  var no=h("button",{class:"mini",type:"button",on:{click:function(){pk.offer=null;pk.out=null;renderSettings();}}},["Not now"]);
+  go.addEventListener("click",function(){if(!input.value){input.focus();return;}go.disabled=true;go.textContent="Working…";pk.err="";
+    enableUnlock(id,input.value,pk.out).then(function(){input.value="";pk.offer=null;pk.out=null;pk.msg="Done. This passkey now signs you in and unlocks BEV.";renderSettings();})
+    .catch(function(e){go.disabled=false;go.textContent="Turn on";pk.err=pkErr(e);renderSettings();});});
+  return h("div",{class:"item stack"},[h("div",{class:"txt"},[h("b",{text:"Let this passkey unlock BEV too?"}),h("small",{text:"Enter your passphrase once. It's used here to seal the key to this passkey, and isn't saved or sent."})]),input,h("div",{class:"btns"},[no,go])]);
+}
 
 // ---- pinch-to-zoom for one picture (the live screen or a screenshot)
 function zoomable(box,img){
@@ -285,9 +639,10 @@ function rtcStop(tell){
 }
 var DISPLAY_NAMES={current:"Active screen",all:"All screens",primary:"Main screen"};
 function liveBeat(){if(!live.on||document.hidden)return;api("/phone/live",{method:"POST",body:{on:true,display:live.display}}).catch(function(){});}
-function startLive(){live.on=true;live.seq=0;live.lastAt=0;live.waitSince=0;live.panel.hidden=false;live.chip.classList.add("on");live.chip.textContent="Stop live screen";live.msg.textContent="Connecting to your PC…";live.img.removeAttribute("src");live.zoom.reset();
-  liveBeat();clearInterval(live.beatTimer);live.beatTimer=setInterval(liveBeat,15000);pollFrame();rtcStart();keepChatAtBottom();}
-function stopLive(){rtcStop(true);live.on=false;clearInterval(live.beatTimer);clearTimeout(live.frameTimer);live.panel.hidden=true;live.chip.classList.remove("on");live.chip.textContent="Live screen";
+function liveChip(on){live.chip.textContent="";live.chip.classList.toggle("on",on);live.chip.appendChild(ic("monitor"));live.chip.appendChild(document.createTextNode(on?"Stop live screen":"Live screen"));}
+function startLive(){live.on=true;live.seq=0;live.lastAt=0;live.waitSince=0;live.panel.hidden=false;liveChip(true);live.msg.textContent="Connecting to your PC…";live.img.removeAttribute("src");live.zoom.reset();
+  liveBeat();clearInterval(live.beatTimer);live.beatTimer=setInterval(liveBeat,15000);pollFrame();if(prefs.video)rtcStart();else rtc.label="Pictures";wakeOn();keepChatAtBottom();}
+function stopLive(){rtcStop(true);live.on=false;clearInterval(live.beatTimer);clearTimeout(live.frameTimer);live.panel.hidden=true;liveChip(false);wakeOff();
   api("/phone/live",{method:"POST",body:{on:false}}).catch(function(){});keepChatAtBottom();}
 // The chat gets shorter or taller when the live panel opens or closes: stay at the newest message.
 function keepChatAtBottom(){if(stickToBottom&&mainEl)requestAnimationFrame(function(){mainEl.scrollTop=mainEl.scrollHeight;});}
@@ -313,20 +668,27 @@ function liveNode(){
   live.zoom=zoomable(box,live.img);
   live.msg=h("div",{class:"livemsg",role:"status"});
   live.state=h("span",{text:"Live"});
-  var which=h("button",{class:"pill btn2",type:"button",on:{click:function(){var order=["current","all","primary"];live.display=order[(order.indexOf(live.display)+1)%3];which.textContent=DISPLAY_NAMES[live.display];live.zoom.reset();liveBeat();if(live.on)rtcStart();}}},[DISPLAY_NAMES[live.display]]);
+  var which=h("button",{class:"pill btn2",type:"button",on:{click:function(){var order=["current","all","primary"];live.display=order[(order.indexOf(live.display)+1)%3];which.textContent=DISPLAY_NAMES[live.display];live.zoom.reset();liveBeat();if(live.on&&prefs.video)rtcStart();}}},[DISPLAY_NAMES[live.display]]);
   var close=h("button",{class:"pill btn2",type:"button","aria-label":"Stop live screen",on:{click:stopLive}},["✕"]);
   live.panel=h("section",{class:"live",hidden:true,"aria-label":"Live screen"},[box,live.msg,h("div",{class:"livebar"},[h("span",{class:"pill"},[h("span",{class:"dot on"}),live.state]),h("span",{class:"grow"}),which,close])]);
   return live.panel;
 }
-document.addEventListener("visibilitychange",function(){if(!live.on)return;if(document.hidden)clearTimeout(live.frameTimer);else{liveBeat();pollFrame();if(!rtc.playing)rtcStart();}});
+document.addEventListener("visibilitychange",function(){if(!live.on)return;if(document.hidden)clearTimeout(live.frameTimer);else{liveBeat();pollFrame();if(!rtc.playing&&prefs.video)rtcStart();}});
 
 // ---- screens
-function logo(){return h("div",{class:"mark","aria-hidden":"true"},[h("i")]);}
+function logo(big){return h("div",{class:"mark"+(big?" big live":""),"aria-hidden":"true"},[h("i")]);}
 function gateSignIn(msg){
-  show([h("div",{class:"gate"},[logo(),h("h1",{text:"BEV on your phone"}),h("p",{text:"Ask BEV to do things on your PC, see what it's doing and approve actions while you're away. Sign in with the Discord account you use in the BEV app."}),
-    h("div",{class:"err",role:"alert",text:msg||""}),
-    h("button",{class:"btn go discord",on:{click:startSignIn}},["Sign in with Discord"]),
-    h("p",{class:"hint",text:"Messages between your phone and PC are encrypted with your passphrase. The BEV service only passes them along."})])]);
+  var err=h("div",{class:"err",role:"alert",text:msg||""});
+  var kids=[logo(true),h("h1",{text:"BEV on your phone"}),h("p",{text:"Ask BEV to do things on your PC, watch what it's doing and approve actions while you're away."}),err];
+  if(PK){
+    signPrep=prep("/auth/passkey/options",false);
+    var pkb=h("button",{class:"btn go",type:"button"},[ic("key"),"Sign in with a passkey"]);
+    pkb.addEventListener("click",function(){signInPasskey(pkb,err);});
+    kids.push(pkb,h("div",{class:"or",text:"OR"}),h("button",{class:"btn discord",type:"button",on:{click:startSignIn}},["Sign in with Discord"]),
+      h("p",{class:"hint",text:"First time? Sign in with Discord, then add a passkey in Settings so next time it's just Face ID."}));
+  }else kids.push(h("button",{class:"btn discord",type:"button",on:{click:startSignIn}},["Sign in with Discord"]));
+  kids.push(h("p",{class:"hint",text:"Messages between your phone and PC are end-to-end encrypted. The BEV service only passes them along."}));
+  show([h("div",{class:"gate"},kids)]);
 }
 function startSignIn(){var verifier=b64url(rand(32)),state=b64url(rand(18));sessionStorage.setItem("bev_pkce",JSON.stringify({verifier:verifier,state:state}));crypto.subtle.digest("SHA-256",te.encode(verifier)).then(function(d){location.href="/auth/discord?"+new URLSearchParams({redirect:location.origin+"/phone",state:state,challenge:b64url(new Uint8Array(d))});});}
 function finishSignIn(q){
@@ -334,25 +696,39 @@ function finishSignIn(q){
   sessionStorage.removeItem("bev_pkce");history.replaceState(null,"","/phone");
   if(q.get("error"))return gateSignIn(q.get("error")==="cancelled"?"Sign-in was cancelled.":"Discord sign-in didn't work. Try again.");
   if(!saved.state||q.get("state")!==saved.state)return gateSignIn("That sign-in didn't match. Try again.");
-  return fetch("/auth/token",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({code:q.get("code"),verifier:saved.verifier,device:"Phone (browser)"})}).then(function(r){return r.json().then(function(j){if(!r.ok||!j.token)throw new Error(j.error||"Sign-in failed");token=j.token;localStorage.setItem("bev_token",token);return boot();});}).catch(function(e){gateSignIn(e.message);});
+  return fetch("/auth/token",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({code:q.get("code"),verifier:saved.verifier,device:deviceName()})}).then(function(r){return r.json().then(function(j){if(!r.ok||!j.token)throw new Error(j.error||"Sign-in failed");token=j.token;localStorage.setItem("bev_token",token);return boot();});}).catch(function(e){gateSignIn(e.message);});
 }
 function gateUnlock(vault){
   var input=h("input",{type:"password",autocomplete:"current-password",placeholder:"Passphrase or recovery key","aria-label":"Passphrase or recovery key"});
   var err=h("div",{class:"err",role:"alert"});
-  var btn=h("button",{class:"btn go"},["Unlock"]);
+  var btn=h("button",{class:"btn go",type:"button"},["Unlock"]);
+  var pkSlot=h("div",{});
   function go(){if(!input.value)return;btn.disabled=true;btn.textContent="Unlocking…";err.textContent="";
     Promise.resolve().then(function(){return unlockVault(vault,input.value);}).then(phoneKey).then(function(k){key=k;return kvSet("key",k);}).then(function(){input.value="";startMain();})
     .catch(function(){btn.disabled=false;btn.textContent="Unlock";err.textContent="That passphrase or recovery key didn't work.";});}
   btn.addEventListener("click",go);input.addEventListener("keydown",function(e){if(e.key==="Enter")go();});
-  show([h("div",{class:"gate"},[logo(),h("h1",{text:"Unlock BEV"}),h("p",{text:"Enter the passphrase you chose in the BEV app. It's used here to unlock the encryption key and isn't saved or sent anywhere."}),input,err,btn,
-    h("button",{class:"btn mt",on:{click:signOut}},["Sign out"])])]);
-  input.focus();
+  show([h("div",{class:"gate"},[logo(true),h("h1",{text:"Unlock BEV"}),h("p",{text:"Enter the passphrase you chose in the BEV app. It unlocks the encryption key here and isn't saved or sent anywhere."}),pkSlot,input,err,btn,
+    h("button",{class:"btn ghost mt",type:"button",on:{click:signOut}},["Sign out"])])]);
+  // A passkey that can unlock BEV skips the passphrase.
+  if(PK)loadPasskeys().then(function(list){
+    if(!list.some(function(p){return p.unlocks;}))return;
+    checkPrep=prep("/passkeys/check/options",true);
+    var b=h("button",{class:"btn go",type:"button"},[ic("key"),"Unlock with your passkey"]);
+    b.addEventListener("click",function(){err.textContent="";var o=take(checkPrep);var p=o?pkGet(o,o.allow):later(checkPrep).then(function(o2){return pkGet(o2,o2.allow);});b.disabled=true;
+      p.then(function(c){var out=prfOut(c);return api("/passkeys/check",{method:"POST",body:{assertion:assertionOut(c)}}).then(function(j){
+        if(!j.unlock||!out)throw new Error("This passkey can't unlock BEV on this phone. Use your passphrase.");return openUnlock(j.unlock,out,userId);});})
+      .then(function(k){key=k;hiddenAt=0;return kvSet("key",k);}).then(startMain)
+      .catch(function(e){b.disabled=false;err.textContent=pkErr(e);checkPrep=prep("/passkeys/check/options",true);});});
+    btn.className="btn";
+    pkSlot.appendChild(b);pkSlot.appendChild(h("div",{class:"or",text:"OR"}));
+  });
 }
 
 // ---- main
 var feed=new Map(), approvals=new Map(), shots=[], cursor=0, pollTimer=null, statusTimer=null, pcSeen=null, now0=Date.now();
 var mainEl, statusDot, statusText, input, sendBtn, stickToBottom=true;
 
+var toolsEl=null,screenBtn=null,nudgeEl=null,headMark=null;
 function startMain(){
   statusDot=h("span",{class:"dot"});statusText=h("span",{text:"Checking your PC…"});
   mainEl=h("main",{"aria-live":"polite"});
@@ -361,44 +737,64 @@ function startMain(){
   input.addEventListener("input",function(){input.style.height="auto";input.style.height=Math.min(120,input.scrollHeight)+"px";sendBtn.disabled=!input.value.trim()&&!pend.length;});
   fileInput=h("input",{type:"file",multiple:true,hidden:true,"aria-hidden":"true"});
   fileInput.addEventListener("change",function(){addFiles(fileInput.files);fileInput.value="";});
-  attachBtn=h("button",{class:"attach",type:"button","aria-label":"Attach pictures or files",on:{click:function(){fileInput.click();}}},["+"]);
+  attachBtn=h("button",{class:"attach",type:"button","aria-label":"Attach pictures or files",on:{click:function(){fileInput.click();}}},[ic("plus")]);
   attsEl=h("div",{class:"atts",hidden:true});
-  input.addEventListener("keydown",function(e){if(e.key==="Enter"&&!e.shiftKey&&window.matchMedia("(pointer:fine)").matches){e.preventDefault();send();}});
-  sendBtn=h("button",{class:"send",disabled:true,on:{click:send}},["Send"]);
-  var screenBtn=h("button",{class:"chip",on:{click:askScreen}},["Show my screen"]);
-  live.chip=h("button",{class:"chip",on:{click:function(){if(live.on)stopLive();else startLive();}}},["Live screen"]);
-  // One-tap requests; they go through BEV like typed ones.
-  var quick=[["Play / pause","Play or pause the music"],["Next track","Skip to the next track"],["Mute","Mute the PC's sound"],["Lock PC","Lock my PC"],["Today","What did I do today?"]].map(function(q){return h("button",{class:"chip",on:{click:function(){input.value=q[1];send();}}},[q[0]]);});
+  input.addEventListener("keydown",function(e){if(e.key==="Enter"&&!e.shiftKey&&(prefs.enterSend||window.matchMedia("(pointer:fine)").matches)){e.preventDefault();send();}});
+  sendBtn=h("button",{class:"send",type:"button",disabled:true,"aria-label":"Send",on:{click:send}},[ic("send")]);
+  screenBtn=h("button",{class:"chip",type:"button",on:{click:askScreen}},[ic("camera"),"Screenshot"]);
+  live.display=prefs.display;
+  live.chip=h("button",{class:"chip",type:"button",on:{click:function(){if(live.on)stopLive();else startLive();}}});liveChip(false);
+  toolsEl=h("div",{class:"tools"});renderTools();
+  nudgeEl=h("div",{class:"nudge",hidden:true});
+  headMark=logo();
   show([
-    h("header",{},[logo(),h("div",{class:"who"},[h("b",{text:"BEV"}),h("div",{class:"pc"},[statusDot,statusText])]),h("button",{class:"icon",on:{click:function(){if(confirm("Sign out of BEV on this phone?"))signOut();}}},["Sign out"])]),
+    h("header",{},[headMark,h("div",{class:"who"},[h("b",{text:"BEV"}),h("div",{class:"pc"},[statusDot,statusText])]),h("button",{class:"iconbtn",type:"button","aria-label":"Settings",on:{click:openSettings}},[ic("gear")])]),
+    nudgeEl,
     liveNode(),
     mainEl,
-    h("footer",{},[h("div",{class:"tools"},[live.chip,screenBtn].concat(quick)),attsEl,h("div",{class:"compose"},[attachBtn,input,sendBtn,fileInput])])
+    h("footer",{},[toolsEl,attsEl,h("div",{class:"compose"},[attachBtn,input,sendBtn,fileInput])])
   ]);
   render();
   poll(true);
   checkStatus();
   statusTimer=setInterval(checkStatus,10000);
+  if(PK)loadPasskeys().then(function(list){
+    if(list.length||prefs.noNudge||!nudgeEl)return;
+    nudgeEl.textContent="";
+    nudgeEl.appendChild(ic("key"));nudgeEl.appendChild(h("span",{text:"Sign in with Face ID next time: add a passkey."}));
+    nudgeEl.appendChild(h("button",{class:"mini go",type:"button",on:{click:function(){nudgeEl.hidden=true;openSettings();}}},["Set up"]));
+    nudgeEl.appendChild(h("button",{class:"mini icon",type:"button","aria-label":"Dismiss",on:{click:function(){nudgeEl.hidden=true;prefs.noNudge=true;savePrefs();}}},[ic("x","sm")]));
+    nudgeEl.hidden=false;
+  });
+}
+function renderTools(){
+  if(!toolsEl)return;toolsEl.textContent="";
+  toolsEl.appendChild(live.chip);toolsEl.appendChild(screenBtn);
+  DEFAULT_QUICK.filter(function(q){return prefs.hidden.indexOf(q[1])<0;}).map(function(q){return {icon:q[0],label:q[1],text:q[2]};})
+    .concat(prefs.custom.map(function(c){return {icon:"bolt",label:c.label,text:c.text};}))
+    .forEach(function(q){toolsEl.appendChild(h("button",{class:"chip",type:"button",on:{click:function(){input.value=q.text;send();}}},[ic(q.icon),q.label]));});
 }
 function stopPolling(){clearTimeout(pollTimer);clearInterval(statusTimer);pollTimer=null;}
 
 function ago(t){var s=Math.round((Date.now()-t)/1000);if(s<60)return "just now";var m=Math.round(s/60);if(m<60)return m+" min ago";var hr=Math.round(m/60);return hr<24?hr+" h ago":Math.round(hr/24)+" d ago";}
 function clock(t){return new Date(t).toLocaleTimeString([], {hour:"2-digit",minute:"2-digit"});}
-function checkStatus(){api("/phone/status").then(function(s){pcSeen=s.pc_last_seen;var on=pcSeen&&s.now-pcSeen<30000;statusDot.className="dot"+(on?" on":"");statusText.textContent=on?"Your PC is online":pcSeen?"PC last seen "+ago(Date.now()-(s.now-pcSeen)):"PC not connected yet: turn on Phone control in BEV";}).catch(function(){});}
+function checkStatus(){api("/phone/status").then(function(s){pcSeen=s.pc_last_seen;var on=pcSeen&&s.now-pcSeen<30000;statusDot.className="dot"+(on?" on":"");if(headMark)headMark.classList.toggle("live",!!on);statusText.textContent=on?"Your PC is online":pcSeen?"PC last seen "+ago(Date.now()-(s.now-pcSeen)):"PC not connected yet";statusText.title=on?"":"Open BEV on your PC and turn on Phone control.";}).catch(function(){});}
 
+var primed=false;
 function poll(first){
   clearTimeout(pollTimer);
   if(!token||!key)return;
   api("/phone/messages?dir=to_phone&since="+cursor).then(function(r){
     var ms=r.messages||[];
-    return ms.reduce(function(p,m){return p.then(function(){cursor=Math.max(cursor,m.id);return openMsg(m).then(handle,function(){});});},Promise.resolve()).then(function(){if(ms.length||first)render();});
+    return ms.reduce(function(p,m){return p.then(function(){cursor=Math.max(cursor,m.id);return openMsg(m).then(handle,function(){});});},Promise.resolve()).then(function(){if(ms.length||first)render();primed=true;});
   }).catch(function(){}).then(function(){pollTimer=setTimeout(poll,document.hidden?15000:2500);});
 }
 document.addEventListener("visibilitychange",function(){if(!document.hidden&&key&&token){poll();checkStatus();}});
 
 function handle(p){
   if(!p||typeof p!=="object")return;
-  if(p.type==="feed")(p.items||[]).forEach(function(it){if(it&&it.id)feed.set(it.id,it);});
+  if(p.type==="feed"){var replied=false;(p.items||[]).forEach(function(it){if(it&&it.id){if(primed&&it.role==="assistant"&&!feed.has(it.id))replied=true;feed.set(it.id,it);}});if(replied)alertMe("reply");}
+  else if(p.type==="approval"&&p.id&&!approvals.has(p.id)&&primed){approvals.set(p.id,{id:p.id,text:String(p.text||""),expires:p.expires||0,at:p.t||Date.now(),stage:"ask"});alertMe("approval");}
   else if(p.type==="approval"&&p.id)approvals.set(p.id,{id:p.id,text:String(p.text||""),expires:p.expires||0,at:p.t||Date.now(),stage:approvals.has(p.id)?approvals.get(p.id).stage:"ask"});
   else if(p.type==="approval_done"&&approvals.has(p.re)){var a=approvals.get(p.re);a.stage="done";a.outcome=p.outcome;}
   else if(p.type==="screen"&&p.data){shots.push({id:p.id||newId(),data:p.data,label:String(p.label||"Your screen"),at:p.t||Date.now()});if(shots.length>3)shots.shift();}
@@ -417,19 +813,21 @@ function answer(a,allow){a.stage=allow?"sent-allow":"sent-deny";render();sendToP
 function render(){
   if(!mainEl)return;
   var items=[];
-  feed.forEach(function(it){items.push({at:it.at||0,kind:"feed",it:it});});
-  approvals.forEach(function(a){items.push({at:a.at,kind:"approval",a:a});});
-  shots.forEach(function(s){items.push({at:s.at,kind:"shot",s:s});});
+  var cut=prefs.clearedAt||0;
+  feed.forEach(function(it){if((it.at||0)>=cut&&(prefs.steps||it.role!=="tool"))items.push({at:it.at||0,kind:"feed",it:it});});
+  approvals.forEach(function(a){if(a.at>=cut||a.stage!=="done")items.push({at:a.at,kind:"approval",a:a});});
+  shots.forEach(function(s){if(s.at>=cut)items.push({at:s.at,kind:"shot",s:s});});
   items.sort(function(x,y){return x.at-y.at;});
   mainEl.textContent="";
-  if(!items.length)mainEl.appendChild(h("p",{class:"empty",text:"Ask BEV anything, like “is my download finished?” or “pause the music”. What BEV does on your PC shows up here, from here or from the PC."}));
+  if(!items.length)mainEl.appendChild(h("div",{class:"empty"},[logo(true),h("h2",{text:"What can I do for you?"}),h("p",{text:"What BEV does on your PC shows up here, whether you ask from here or at the PC."}),
+    h("div",{class:"ideas"},[["download","Is my download finished?"],["music","Pause the music"],["search","What's on my screen right now?"]].map(function(x){return h("button",{class:"idea",type:"button",on:{click:function(){input.value=x[1];send();}}},[ic(x[0]),x[1]]);}))]));
   items.forEach(function(x){mainEl.appendChild(x.kind==="feed"?feedNode(x.it):x.kind==="approval"?approvalNode(x.a):shotNode(x.s));});
   if(stickToBottom)mainEl.scrollTop=mainEl.scrollHeight;
 }
 function feedNode(it){
   if(it.role==="tool"){var ok=it.ok!==false;return h("div",{class:"step "+(ok?"ok":"bad")},[h("span",{class:"s","aria-hidden":"true",text:ok?"✓":"✕"}),h("div",{},[h("span",{text:it.label||"Did something"}),it.text?h("small",{text:it.text}):null])]);}
   var who=it.role==="user"?(it.source==="phone"?"You, from your phone":"You, at the PC"):"BEV";
-  var meta=who+" · "+clock(it.at||Date.now())+(it.pending?(it.failed?" · didn't send: "+it.failed:" · sending…"):"");
+  var meta=who+(prefs.times?" · "+clock(it.at||Date.now()):"")+(it.pending?(it.failed?" · didn't send: "+it.failed:" · sending…"):"");
   var files=Array.isArray(it.files)&&it.files.length?h("div",{class:"files",text:"📎 "+it.files.map(String).join(", ")}):null;
   return h("div",{class:"row "+it.role+(it.pending?" pending":"")},[h("div",{class:"col"},[it.text?h("div",{class:"bubble",text:it.text}):null,files,h("div",{class:"meta",text:meta})])]);
 }
@@ -444,15 +842,15 @@ function approvalNode(a){
     h("div",{class:"btns"},[h("button",{class:"btn",on:{click:function(){answer(a,false);}}},["Don't"]),h("button",{class:"btn go",on:{click:function(){a.stage="confirm";render();}}},["Allow"])])]);
 }
 var viewer=document.getElementById("viewer"),viewerImg=viewer.querySelector("img"),viewerZoom=zoomable(viewer.querySelector(".zoom"),viewerImg);
-function shotNode(s){var img=h("img",{src:"data:image/jpeg;base64,"+s.data,alt:s.label,loading:"lazy"});img.addEventListener("click",function(){viewerImg.src=img.src;viewerZoom.reset();viewer.classList.add("open");});return h("div",{class:"shot"},[img,h("div",{class:"meta",text:s.label+" · "+clock(s.at)})]);}
+function shotNode(s){var img=h("img",{src:"data:image/jpeg;base64,"+s.data,alt:s.label,loading:"lazy"});img.addEventListener("click",function(){viewerImg.src=img.src;viewerZoom.reset();viewer.classList.add("open");});return h("div",{class:"shot"},[img,h("div",{class:"meta",text:s.label+(prefs.times?" · "+clock(s.at):"")})]);}
 viewer.querySelector(".close").addEventListener("click",function(){viewer.classList.remove("open");});
 setInterval(function(){if(approvals.size)render();},15000);
 
 function boot(){
   return api("/me").then(function(me){userId=me.user.id;userName=me.user.name;
-    return kvGet("user").then(function(u){if(u&&u!==userId){key=null;return kvSet("key",undefined);}return kvGet("key").then(function(k){key=k||null;});}).then(function(){return kvSet("user",userId);});
+    return kvGet("user").then(function(u){if(u&&u!==userId){key=null;return kvSet("key",undefined);}return kvGet("key").then(function(k){key=k||key||null;});}).then(function(){return kvSet("user",userId);});
   }).then(function(){
-    if(key)return startMain();
+    if(key){startMain();if(lockOn())showLock();return;}
     return api("/vault").then(function(r){gateUnlock(r.vault);},function(e){show([h("div",{class:"gate"},[logo(),h("h1",{text:"Finish setting up in BEV"}),h("p",{text:"Open BEV on your PC and finish setting up your account (choose a passphrase), then come back here."}),h("button",{class:"btn",on:{click:boot}},["Try again"]),h("button",{class:"btn mt",on:{click:signOut}},["Sign out"])])]);});
   }).catch(function(e){if(token)show([h("div",{class:"gate"},[logo(),h("h1",{text:"Can't reach BEV"}),h("p",{text:e.message||"Check your connection."}),h("button",{class:"btn go",on:{click:boot}},["Try again"])])]);});
 }

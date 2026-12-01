@@ -16,6 +16,9 @@
  *   GET    /export                   everything we hold, as JSON
  *   DELETE /account                  erase the account and all its data
  *
+ * Passkeys (Face ID, fingerprint, security key): see passkeys.ts. An account is
+ * created with Discord; after that each device can add passkeys and sign in with them.
+ *
  * Phone control (the phone page signs in the same way, redirecting to /phone):
  *   GET  /phone                       the phone page
  *   POST /phone/messages  { dir, iv, ct }        relay one encrypted message (big ones: screenshots, attachments)
@@ -30,6 +33,7 @@
  */
 
 import { phonePage, phoneAsset } from "./phone";
+import { passkeyApi, passkeySignIn } from "./passkeys";
 
 export interface Env {
   DB: D1Database;
@@ -117,7 +121,7 @@ function cors(req: Request, env: Env): Record<string, string> {
   return {
     "access-control-allow-origin": origin,
     "access-control-allow-headers": "authorization, content-type",
-    "access-control-allow-methods": "GET, POST, PUT, DELETE, OPTIONS",
+    "access-control-allow-methods": "GET, POST, PUT, PATCH, DELETE, OPTIONS",
     "access-control-max-age": "600",
     vary: "origin",
   };
@@ -288,21 +292,26 @@ async function issueToken(req: Request, env: Env): Promise<Response> {
   if (!row || Date.now() - row.created_at > CODE_TTL) return fail(400, "that sign-in code has expired; sign in again");
   if ((await sha256(b.verifier)) !== row.challenge) return fail(400, "sign-in check failed; sign in again");
 
+  return json(await newSession(env, row.user_id, b.device));
+}
+
+/** A new signed-in device for this user (Discord or passkey sign-in). */
+async function newSession(env: Env, userId: string, deviceName?: string): Promise<{ token: string; user: ReturnType<typeof publicUser> | null }> {
   // Keep the device list tidy: drop the oldest beyond the cap.
   await env.DB.prepare(
     `DELETE FROM sessions WHERE user_id = ?1 AND token_hash NOT IN
        (SELECT token_hash FROM sessions WHERE user_id = ?1 ORDER BY last_used DESC LIMIT ?2)`
   )
-    .bind(row.user_id, LIMITS.sessionsPerUser - 1)
+    .bind(userId, LIMITS.sessionsPerUser - 1)
     .run();
   const token = randomToken(32);
   const now = Date.now();
-  const device = (b.device ?? "BEV").replace(/[^\p{L}\p{N} ._()'-]/gu, "").slice(0, 60) || "BEV";
+  const device = (deviceName ?? "BEV").replace(/[^\p{L}\p{N} ._()'-]/gu, "").slice(0, 60) || "BEV";
   await env.DB.prepare("INSERT INTO sessions (token_hash, user_id, device, created_at, last_used, expires_at) VALUES (?, ?, ?, ?, ?, ?)")
-    .bind(await sha256(token), row.user_id, device, now, now, now + SESSION_DAYS * DAY)
+    .bind(await sha256(token), userId, device, now, now, now + SESSION_DAYS * DAY)
     .run();
-  const user = await env.DB.prepare("SELECT * FROM users WHERE id = ?").bind(row.user_id).first<User>();
-  return json({ token, user: user ? publicUser(user) : null });
+  const user = await env.DB.prepare("SELECT * FROM users WHERE id = ?").bind(userId).first<User>();
+  return { token, user: user ? publicUser(user) : null };
 }
 
 // ---------------------------------------------------------------------------
@@ -388,9 +397,25 @@ async function handle(req: Request, env: Env, fetcher: typeof fetch): Promise<Re
     return r;
   }
 
+  if (path.startsWith("/auth/passkey")) {
+    const r = await passkeySignIn(req, url, path, env.DB, json, body, (uid, dev) => newSession(env, uid, dev));
+    if (r) {
+      Object.entries(c).forEach(([k, v]) => r.headers.set(k, v));
+      return r;
+    }
+  }
+
   const who = await authed(req, env);
   if (!who) return fail(401, "not signed in", c);
   const { user, tokenHash } = who;
+
+  if (path === "/passkeys" || path.startsWith("/passkeys/")) {
+    const r = await passkeyApi(req, url, path, env.DB, user, json, body);
+    if (r) {
+      Object.entries(c).forEach(([k, v]) => r.headers.set(k, v));
+      return r;
+    }
+  }
 
   if (req.method === "POST" && path === "/auth/logout") {
     await env.DB.prepare("DELETE FROM sessions WHERE token_hash = ?").bind(tokenHash).run();
@@ -408,6 +433,11 @@ async function handle(req: Request, env: Env, fetcher: typeof fetch): Promise<Re
       200,
       c
     );
+  }
+  if (req.method === "DELETE" && path === "/sessions") {
+    // Sign out every other device, keeping this one.
+    await env.DB.prepare("DELETE FROM sessions WHERE user_id = ? AND token_hash != ?").bind(user.id, tokenHash).run();
+    return json({ ok: true }, 200, c);
   }
   const signOut = /^\/sessions\/([A-Za-z0-9_-]{16})$/.exec(path);
   if (req.method === "DELETE" && signOut) {
@@ -470,7 +500,7 @@ async function handle(req: Request, env: Env, fetcher: typeof fetch): Promise<Re
     return json({ user: publicUser(user), vault: v ? JSON.parse(v.data) : null, items: items.results, phone_messages: phone.results }, 200, c);
   }
   if (req.method === "DELETE" && path === "/account") {
-    const stmts = ["items", "counters", "vaults", "sessions", "login_codes", "phone_messages", "phone_presence", "phone_frames", "phone_live", "phone_rtc"].map((t) => env.DB.prepare(`DELETE FROM ${t} WHERE user_id = ?`).bind(user.id));
+    const stmts = ["items", "counters", "vaults", "sessions", "login_codes", "phone_messages", "phone_presence", "phone_frames", "phone_live", "phone_rtc", "passkeys", "webauthn_challenges"].map((t) => env.DB.prepare(`DELETE FROM ${t} WHERE user_id = ?`).bind(user.id));
     stmts.push(env.DB.prepare("DELETE FROM users WHERE id = ?").bind(user.id));
     if (env.DB.batch) await env.DB.batch(stmts);
     else for (const s of stmts) await s.run();
@@ -487,6 +517,7 @@ export async function cleanup(env: Env, now = Date.now()): Promise<void> {
   await env.DB.prepare("DELETE FROM phone_frames WHERE created_at < ?").bind(now - 5 * 60_000).run();
   await env.DB.prepare("DELETE FROM phone_live WHERE until < ?").bind(now).run();
   await env.DB.prepare("DELETE FROM phone_rtc WHERE created_at < ?").bind(now - 10 * 60_000).run();
+  await env.DB.prepare("DELETE FROM webauthn_challenges WHERE created_at < ?").bind(now - 10 * 60_000).run();
 }
 
 // ---------------------------------------------------------------------------
