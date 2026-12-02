@@ -51,7 +51,7 @@ header{flex:none;display:flex;align-items:center;gap:12px;padding:calc(env(safe-
 .mark::before{content:"";position:absolute;inset:3px;border-radius:50%;border:1px dashed var(--acc);opacity:.45}
 .mark i{width:8px;height:8px;border-radius:50%;background:var(--acc);box-shadow:0 0 10px var(--acc)}
 .mark.big{width:64px;height:64px;border-width:2px}.mark.big::before{inset:6px}.mark.big i{width:14px;height:14px;box-shadow:0 0 18px var(--acc)}
-@media (prefers-reduced-motion:no-preference){.mark.live::before{animation:spin 14s linear infinite}@keyframes spin{to{transform:rotate(360deg)}}}
+@media (prefers-reduced-motion:no-preference){.mark.spin::before{animation:spin 14s linear infinite}@keyframes spin{to{transform:rotate(360deg)}}}
 .who{flex:1;min-width:0}.who b{display:block;font-weight:650;letter-spacing:.18em;font-size:15px}
 .pc{font:11px/1.3 var(--mono);color:var(--ink3);display:flex;align-items:center;gap:6px;letter-spacing:.02em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .dot{width:7px;height:7px;border-radius:50%;background:var(--ink3);flex:none}.dot.on{background:var(--ok);box-shadow:0 0 8px var(--ok)}
@@ -301,7 +301,14 @@ function prfWrapKey(out){return crypto.subtle.importKey("raw",out,"HKDF",false,[
 function sealUnlock(raw,out){var iv=rand(12);return prfWrapKey(out).then(function(k){return crypto.subtle.encrypt({name:"AES-GCM",iv:iv,additionalData:te.encode("bev-prf:"+userId)},k,raw);}).then(function(ct){return {v:1,iv:b64url(iv),ct:b64url(u8(ct))};});}
 function openUnlock(blob,out,uid){return prfWrapKey(out).then(function(k){return crypto.subtle.decrypt({name:"AES-GCM",iv:unb64url(blob.iv),additionalData:te.encode("bev-prf:"+uid)},k,unb64url(blob.ct));}).then(function(raw){return rawPhoneKey(u8(raw));});}
 function pkErr(e){var n=e&&e.name;if(n==="NotAllowedError"||n==="AbortError")return "Cancelled. Tap to try again.";if(n==="InvalidStateError")return "This phone already has a passkey for BEV.";if(n==="SecurityError")return "Passkeys don't work on this address.";return (e&&e.message)||"That didn't work.";}
-function pkGet(o,allow){return navigator.credentials.get({publicKey:{challenge:unb64url(o.challenge),rpId:o.rpId,timeout:60000,userVerification:"required",allowCredentials:(allow||[]).map(function(id){return {type:"public-key",id:unb64url(id)};}),extensions:{prf:{eval:{first:PRF_SALT}}}}});}
+// Naming the passkey and saying it's on this phone lets iOS go straight to Face ID instead of showing its picker.
+function pkGet(o,allow){return navigator.credentials.get({publicKey:{challenge:unb64url(o.challenge),rpId:o.rpId,timeout:60000,userVerification:"required",hints:["client-device"],allowCredentials:(allow||[]).map(function(id){return {type:"public-key",id:unb64url(id),transports:["internal"]};}),extensions:{prf:{eval:{first:PRF_SALT}}}}}).then(function(c){try{localStorage.setItem("bev_pk",c.id);}catch(e){}return c;});}
+function myPasskey(){try{return localStorage.getItem("bev_pk")||"";}catch(e){return "";}}
+/** For the app lock and unlocking: a challenge made here, so Face ID starts from the tap itself
+    (iPhones show an extra "allow" popup when it starts after waiting for the network). The lock
+    only guards this phone's screen; signing in still goes through the server. */
+function localGet(ids){var mine=myPasskey();var allow=mine&&ids.indexOf(mine)>=0?[mine]:ids;return pkGet({challenge:b64url(rand(32)),rpId:location.hostname},allow);}
+function unlockFrom(c){var p=passkeys.filter(function(x){return x.id===c.id;})[0],out=prfOut(c);if(!p||!p.unlock||!out)return Promise.reject(new Error("This passkey can't unlock BEV on this phone. Use your passphrase."));return openUnlock(p.unlock,out,userId);}
 // iPhones only show the passkey sheet straight after a tap, so each challenge is
 // fetched before the button is pressed and used at once when it is.
 function prep(path,signedIn){var x={o:null,at:0,path:path,signedIn:signedIn};x.p=(signedIn?api(path,{method:"POST"}):fetch(path,{method:"POST"}).then(function(r){return r.json();})).then(function(o){if(o&&o.challenge){x.o=o;x.at=Date.now();}return o;}).catch(function(e){x.e=e;return null;});return x;}
@@ -314,14 +321,15 @@ var signPrep=null;
 function signInPasskey(btn,err){
   err.textContent="";
   var o=take(signPrep);
-  var p=o?pkGet(o):later(signPrep).then(function(o2){return pkGet(o2);});
+  var mine=myPasskey(),allow=mine&&!signInPasskey.any?[mine]:[];
+  var p=o?pkGet(o,allow):later(signPrep).then(function(o2){return pkGet(o2,allow);});
   btn.disabled=true;
   p.then(function(c){var out=prfOut(c);return fetch("/auth/passkey",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({assertion:assertionOut(c),device:deviceName()+" (passkey)"})}).then(function(r){return r.json().then(function(j){if(!r.ok||!j.token)throw new Error(j.error||"Sign-in failed");return {j:j,out:out};});});})
   .then(function(x){token=x.j.token;localStorage.setItem("bev_token",token);var uid=x.j.user&&x.j.user.id;
     if(!x.j.unlock||!x.out||!uid)return;
     return openUnlock(x.j.unlock,x.out,uid).then(function(k){key=k;return kvSet("user",uid).then(function(){return kvSet("key",k);});},function(){});})
   .then(function(){return boot();})
-  .catch(function(e){btn.disabled=false;err.textContent=pkErr(e);signPrep=prep("/auth/passkey/options",false);});
+  .catch(function(e){btn.disabled=false;err.textContent=pkErr(e);signInPasskey.any=true;signPrep=prep("/auth/passkey/options",false);});
 }
 
 var regPrep=null;
@@ -336,7 +344,7 @@ function addPasskey(done){
     if(!r.getPublicKey||!r.getAuthenticatorData)throw new Error("This browser can't add passkeys for BEV yet. Update it and try again.");
     var pub=r.getPublicKey();if(!pub)throw new Error("This passkey uses a kind of key BEV doesn't support.");
     return api("/passkeys",{method:"POST",body:{id:c.id,clientDataJSON:b64url(u8(r.clientDataJSON)),authenticatorData:b64url(u8(r.getAuthenticatorData())),publicKey:b64url(u8(pub)),alg:r.getPublicKeyAlgorithm(),name:deviceName()}});
-  }).then(function(j){passkeys=j.passkeys||passkeys;var x={};try{x=made.getClientExtensionResults().prf||{};}catch(e){}
+  }).then(function(j){passkeys=j.passkeys||passkeys;try{localStorage.setItem("bev_pk",made.id);}catch(e){}var x={};try{x=made.getClientExtensionResults().prf||{};}catch(e){}
     done(null,{id:made.id,prf:!!(x.enabled||x.results),out:x.results&&x.results.first?u8(x.results.first):null});
   }).catch(function(e){done(pkErr(e));}).then(function(){regPrep=prep("/passkeys/options",true);});
 }
@@ -348,13 +356,13 @@ function enableUnlock(id,pass,out){
 }
 
 // ---- app lock: ask for the passkey when BEV is opened
-var lockEl=null,hiddenAt=0,checkPrep=null;
+var lockEl=null,hiddenAt=0;
 function lockOn(){return prefs.lock&&PK&&!!token;}
 function showLock(){
   if(lockEl||!lockOn())return;
-  checkPrep=prep("/passkeys/check/options",true);
+  if(!passkeys.length)loadPasskeys().then(function(l){if(!l.length&&lockEl){prefs.lock=false;savePrefs();hideLock();}});
   var err=h("div",{class:"err",role:"alert"});
-  var b=h("button",{class:"btn go",type:"button"},[ic("key"),"Unlock"]);
+  var b=h("button",{class:"btn go",type:"button"},[ic("key"),"Unlock with Face ID"]);
   b.addEventListener("click",function(){unlockApp(b,err);});
   lockEl=h("div",{class:"lock",role:"dialog","aria-modal":"true","aria-label":"BEV is locked"},[logo(true),h("h1",{text:"BEV is locked"}),h("p",{text:"Use Face ID, your fingerprint or your phone's passcode."}),err,b,h("button",{class:"btn ghost mt",type:"button",on:{click:function(){if(confirm("Sign out of BEV on this phone?"))signOut();}}},["Sign out"])]);
   document.body.appendChild(lockEl);
@@ -362,16 +370,12 @@ function showLock(){
 function hideLock(){if(lockEl){lockEl.remove();lockEl=null;}hiddenAt=0;}
 function unlockApp(b,err){
   err.textContent="";
-  var o=take(checkPrep);
-  var p=o?pkGet(o,o.allow):later(checkPrep).then(function(o2){return pkGet(o2,o2.allow);});
+  var ids=passkeys.map(function(p){return p.id;});
+  var p=localGet(ids);
   b.disabled=true;
-  p.then(function(c){var out=prfOut(c);return api("/passkeys/check",{method:"POST",body:{assertion:assertionOut(c)}}).then(function(j){
-      if(!key&&j.unlock&&out)return openUnlock(j.unlock,out,userId).then(function(k){key=k;return kvSet("key",k);}).catch(function(){});});})
+  p.then(function(c){if(!key)return unlockFrom(c).then(function(k){key=k;return kvSet("key",k);}).catch(function(){});})
   .then(hideLock)
-  .catch(function(e){
-    // No passkeys left on the account: the lock can't work, so turn it off.
-    if(checkPrep&&checkPrep.e&&/add a passkey first/.test(checkPrep.e.message||"")){prefs.lock=false;savePrefs();hideLock();return;}
-    b.disabled=false;err.textContent=pkErr(e);checkPrep=prep("/passkeys/check/options",true);});
+  .catch(function(e){b.disabled=false;err.textContent=pkErr(e);});
 }
 document.addEventListener("visibilitychange",function(){if(document.hidden){if(!hiddenAt)hiddenAt=Date.now();wakeOff();}else{if(lockOn()&&key&&hiddenAt&&Date.now()-hiddenAt>=prefs.lockAfter*1000)showLock();if(!lockEl)hiddenAt=0;if(live.on)wakeOn();}});
 
@@ -676,7 +680,7 @@ function liveNode(){
 document.addEventListener("visibilitychange",function(){if(!live.on)return;if(document.hidden)clearTimeout(live.frameTimer);else{liveBeat();pollFrame();if(!rtc.playing&&prefs.video)rtcStart();}});
 
 // ---- screens
-function logo(big){return h("div",{class:"mark"+(big?" big live":""),"aria-hidden":"true"},[h("i")]);}
+function logo(big){return h("div",{class:"mark"+(big?" big spin":""),"aria-hidden":"true"},[h("i")]);}
 function gateSignIn(msg){
   var err=h("div",{class:"err",role:"alert",text:msg||""});
   var kids=[logo(true),h("h1",{text:"BEV on your phone"}),h("p",{text:"Ask BEV to do things on your PC, watch what it's doing and approve actions while you're away."}),err];
@@ -712,13 +716,10 @@ function gateUnlock(vault){
   // A passkey that can unlock BEV skips the passphrase.
   if(PK)loadPasskeys().then(function(list){
     if(!list.some(function(p){return p.unlocks;}))return;
-    checkPrep=prep("/passkeys/check/options",true);
-    var b=h("button",{class:"btn go",type:"button"},[ic("key"),"Unlock with your passkey"]);
-    b.addEventListener("click",function(){err.textContent="";var o=take(checkPrep);var p=o?pkGet(o,o.allow):later(checkPrep).then(function(o2){return pkGet(o2,o2.allow);});b.disabled=true;
-      p.then(function(c){var out=prfOut(c);return api("/passkeys/check",{method:"POST",body:{assertion:assertionOut(c)}}).then(function(j){
-        if(!j.unlock||!out)throw new Error("This passkey can't unlock BEV on this phone. Use your passphrase.");return openUnlock(j.unlock,out,userId);});})
-      .then(function(k){key=k;hiddenAt=0;return kvSet("key",k);}).then(startMain)
-      .catch(function(e){b.disabled=false;err.textContent=pkErr(e);checkPrep=prep("/passkeys/check/options",true);});});
+    var b=h("button",{class:"btn go",type:"button"},[ic("key"),"Unlock with Face ID"]);
+    b.addEventListener("click",function(){err.textContent="";var p=localGet(list.filter(function(x){return x.unlocks;}).map(function(x){return x.id;}));b.disabled=true;
+      p.then(unlockFrom).then(function(k){key=k;hiddenAt=0;return kvSet("key",k);}).then(startMain)
+      .catch(function(e){b.disabled=false;err.textContent=pkErr(e);});});
     btn.className="btn";
     pkSlot.appendChild(b);pkSlot.appendChild(h("div",{class:"or",text:"OR"}));
   });
@@ -778,7 +779,7 @@ function stopPolling(){clearTimeout(pollTimer);clearInterval(statusTimer);pollTi
 
 function ago(t){var s=Math.round((Date.now()-t)/1000);if(s<60)return "just now";var m=Math.round(s/60);if(m<60)return m+" min ago";var hr=Math.round(m/60);return hr<24?hr+" h ago":Math.round(hr/24)+" d ago";}
 function clock(t){return new Date(t).toLocaleTimeString([], {hour:"2-digit",minute:"2-digit"});}
-function checkStatus(){api("/phone/status").then(function(s){pcSeen=s.pc_last_seen;var on=pcSeen&&s.now-pcSeen<30000;statusDot.className="dot"+(on?" on":"");if(headMark)headMark.classList.toggle("live",!!on);statusText.textContent=on?"Your PC is online":pcSeen?"PC last seen "+ago(Date.now()-(s.now-pcSeen)):"PC not connected yet";statusText.title=on?"":"Open BEV on your PC and turn on Phone control.";}).catch(function(){});}
+function checkStatus(){api("/phone/status").then(function(s){pcSeen=s.pc_last_seen;var on=pcSeen&&s.now-pcSeen<30000;statusDot.className="dot"+(on?" on":"");if(headMark)headMark.classList.toggle("spin",!!on);statusText.textContent=on?"Your PC is online":pcSeen?"PC last seen "+ago(Date.now()-(s.now-pcSeen)):"PC not connected yet";statusText.title=on?"":"Open BEV on your PC and turn on Phone control.";}).catch(function(){});}
 
 var primed=false;
 function poll(first){

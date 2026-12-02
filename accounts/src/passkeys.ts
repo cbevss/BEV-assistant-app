@@ -196,7 +196,8 @@ async function verifyAssertion(c: Ctx, a: Assertion | undefined, purpose: "signi
   return { ...pk, counter: ad.counter, last_used: c.now };
 }
 
-const publicPasskey = (p: PasskeyRow) => ({ id: p.id, name: p.name, created_at: p.created_at, last_used: p.last_used, unlocks: !!p.unlock });
+/** Only ever sent to the passkey's own account. The unlock blob is useless without the passkey itself. */
+const publicPasskey = (p: PasskeyRow) => ({ id: p.id, name: p.name, created_at: p.created_at, last_used: p.last_used, unlocks: !!p.unlock, unlock: p.unlock ? JSON.parse(p.unlock) : null });
 
 async function list(c: Ctx, userId: string) {
   const r = await c.db.prepare("SELECT * FROM passkeys WHERE user_id = ? ORDER BY created_at").bind(userId).all<PasskeyRow>();
