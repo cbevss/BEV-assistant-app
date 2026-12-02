@@ -24,6 +24,7 @@ import { makeAssistantProvider } from "@/ai/factory";
 import { useAccount, accountSecrets } from "./account";
 import { fromBase64, messageWithAttachments, type Attachment } from "@/lib/attachments";
 import { api } from "./client";
+import { setPhoneNotifier, phoneText, type PhoneNotifyKind } from "@/lib/phoneNotify";
 import { type PhoneFile, acceptFromPhone, openPhone, phoneKey, sealPhone, type FromPhone } from "./phoneCrypto";
 
 const ACTIVE_MS = 2500;
@@ -115,6 +116,7 @@ class PhoneLink {
       if (a.messages !== prev.messages) this.scheduleFlush();
     });
     usePhone.setState({ running: true, error: null });
+    setPhoneNotifier((kind, title, body) => void this.notifyPhone(kind, title, body));
     void this.tick();
   }
 
@@ -123,6 +125,7 @@ class PhoneLink {
     if (this.timer) clearTimeout(this.timer);
     if (this.flushTimer) clearTimeout(this.flushTimer);
     this.unsub?.();
+    setPhoneNotifier(null);
     for (const r of this.approvals.values()) r(false);
     this.approvals.clear();
     usePhone.setState({ running: false });
@@ -130,6 +133,15 @@ class PhoneLink {
 
   private async token() {
     return (await accountSecrets())?.token ?? null;
+  }
+
+  /** Buzz the phone. The text is sealed for the phone; the BEV service only passes it on. Not in privacy mode. */
+  private async notifyPhone(kind: PhoneNotifyKind, title: string, body: string) {
+    if (this.stopped || useAssistant.getState().privacyMode) return;
+    const t = await this.token();
+    if (!t || !this.key) return;
+    const e = await sealPhone(this.key, "notify", this.userId, { ...phoneText(title, body), t: Date.now() });
+    await api.phoneNotify(t, kind, e.iv, e.ct).catch(() => {});
   }
 
   private async send(payload: Record<string, unknown>) {
@@ -359,6 +371,7 @@ class PhoneLink {
       // Streamed replies are already in the chat; otherwise add it now.
       const streamedReply = useAssistant.getState().messages.some((m) => !before.has(m.id) && m.role === "assistant");
       if (reply && !streamedReply) a.pushMessage({ role: "assistant", content: reply });
+      if (reply) void this.notifyPhone("reply", "BEV", reply);
     } catch (e) {
       a.pushMessage({ role: "assistant", content: `Something went wrong: ${e instanceof Error ? e.message : String(e)}`, ok: false });
     }
@@ -369,6 +382,7 @@ class PhoneLink {
     const id = crypto.randomUUID().replace(/-/g, "");
     const expires = Date.now() + APPROVAL_MS;
     await this.send({ type: "approval", id, text: description, expires });
+    void this.notifyPhone("approval", "BEV needs your OK", description);
     const allow = await new Promise<boolean | null>((resolve) => {
       const timer = setTimeout(() => {
         this.approvals.delete(id);

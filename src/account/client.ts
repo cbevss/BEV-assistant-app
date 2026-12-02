@@ -104,5 +104,7 @@ export const api = {
   /** PC-off mode: link the phone page to this user's BEV Cloud (or unlink). */
   cloudLink: (t: string, url: string, key: string) => call<{ ok: boolean }>("/phone/cloud-link", t, { method: "PUT", body: { url, key } }),
   cloudUnlink: (t: string) => call<{ ok: boolean }>("/phone/cloud-link", t, { method: "DELETE" }),
+  /** Push notification to the phone; text sealed with the phone key. */
+  phoneNotify: (t: string, kind: "approval" | "reply" | "alert", iv: string, ct: string) => call<{ ok: boolean; sent: number }>("/phone/notify", t, { method: "POST", body: { kind, iv, ct } }),
   phoneIce: (t: string) => call<{ iceServers: RTCIceServer[]; relay: boolean }>("/phone/ice", t),
 };

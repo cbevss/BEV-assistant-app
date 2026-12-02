@@ -105,6 +105,24 @@ passcode (`accounts/src/passkeys.ts`, WebAuthn with ES256/RS256).
 - Deleting the account deletes its passkeys. Settings also lists signed-in
   devices and can sign out any of them, or all but this one (`DELETE /sessions`).
 
+## Push notifications
+
+The phone page can get notifications even when it's closed (Settings →
+Notifications; on iPhone, BEV has to be added to the home screen first).
+The PC sends one when BEV needs an OK, when it replies to the phone, and for
+alerts (watches, timers, reminders, tasks, disk and network problems), via
+`POST /phone/notify` (`accounts/src/push.ts`).
+
+- The text is sealed by the PC with the phone key (`notify`); the service
+  passes it on, encrypted again for each phone (Web Push, RFC 8291), and the
+  service worker (`/phone-sw.js`) opens it. Without the key it shows a
+  generic line.
+- Nothing is sent while the phone page is open in front (it polls with
+  `visible=1`), or in privacy mode. Each phone picks which kinds it gets.
+- VAPID keys are made on first use, stored sealed in D1. Only real push
+  services (FCM, Apple, Mozilla, Windows) are sent to; endpoints that have
+  gone (404/410) are removed.
+
 ## When the PC is off
 
 With phone control on, BEV on the PC can link the account to the user's own

@@ -152,3 +152,20 @@ CREATE TABLE IF NOT EXISTS cloud_rate (
   minute INTEGER NOT NULL,
   n INTEGER NOT NULL
 );
+
+-- Push notifications to the phone page. Text is sealed by the PC with the phone
+-- key; this service only passes it on. kinds: approval,reply,alert.
+CREATE TABLE IF NOT EXISTS push_subs (
+  endpoint TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL,
+  p256dh TEXT NOT NULL,
+  auth TEXT NOT NULL,
+  kinds TEXT NOT NULL,
+  created_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS push_subs_user ON push_subs(user_id);
+CREATE TABLE IF NOT EXISTS push_rate (user_id TEXT PRIMARY KEY, minute INTEGER NOT NULL, n INTEGER NOT NULL);
+-- When the phone page was last open in front (no buzzing while you're looking at it).
+CREATE TABLE IF NOT EXISTS phone_open (user_id TEXT PRIMARY KEY, at INTEGER NOT NULL);
+-- Keys this service makes for itself (VAPID), sealed.
+CREATE TABLE IF NOT EXISTS server_keys (name TEXT PRIMARY KEY, value TEXT NOT NULL);
