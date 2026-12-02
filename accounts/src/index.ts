@@ -34,6 +34,7 @@
 
 import { phonePage, phoneAsset } from "./phone";
 import { passkeyApi, passkeySignIn } from "./passkeys";
+import { cloudApi, hasCloud } from "./cloudlink";
 
 export interface Env {
   DB: D1Database;
@@ -489,7 +490,7 @@ async function handle(req: Request, env: Env, fetcher: typeof fetch): Promise<Re
     return json({ ok: true, erased: rows.results.length }, 200, c);
   }
   if (PHONE_API.has(path)) {
-    const r = await phoneApi(req, url, path, env, user);
+    const r = await phoneApi(req, url, path, env, user, fetcher);
     Object.entries(c).forEach(([k, v]) => r.headers.set(k, v));
     return r;
   }
@@ -500,7 +501,7 @@ async function handle(req: Request, env: Env, fetcher: typeof fetch): Promise<Re
     return json({ user: publicUser(user), vault: v ? JSON.parse(v.data) : null, items: items.results, phone_messages: phone.results }, 200, c);
   }
   if (req.method === "DELETE" && path === "/account") {
-    const stmts = ["items", "counters", "vaults", "sessions", "login_codes", "phone_messages", "phone_presence", "phone_frames", "phone_live", "phone_rtc", "passkeys", "webauthn_challenges"].map((t) => env.DB.prepare(`DELETE FROM ${t} WHERE user_id = ?`).bind(user.id));
+    const stmts = ["items", "counters", "vaults", "sessions", "login_codes", "phone_messages", "phone_presence", "phone_frames", "phone_live", "phone_rtc", "passkeys", "webauthn_challenges", "cloud_links", "cloud_rate"].map((t) => env.DB.prepare(`DELETE FROM ${t} WHERE user_id = ?`).bind(user.id));
     stmts.push(env.DB.prepare("DELETE FROM users WHERE id = ?").bind(user.id));
     if (env.DB.batch) await env.DB.batch(stmts);
     else for (const s of stmts) await s.run();
@@ -524,16 +525,19 @@ export async function cleanup(env: Env, now = Date.now()): Promise<void> {
 // phone control: a relay for ciphertext between the user's phone and PC
 
 const DIRS = new Set(["to_pc", "to_phone"]);
-const PHONE_API = new Set(["/phone/messages", "/phone/status", "/phone/live", "/phone/frame", "/phone/rtc", "/phone/ice"]);
+const PHONE_API = new Set(["/phone/messages", "/phone/status", "/phone/live", "/phone/frame", "/phone/rtc", "/phone/ice", "/phone/cloud", "/phone/cloud-link"]);
 const SIDES = new Set(["pc", "phone"]);
 const STUN = [{ urls: ["stun:stun.cloudflare.com:3478", "stun:stun.l.google.com:19302"] }];
 const DISPLAYS = new Set(["current", "all", "primary"]);
 
-async function phoneApi(req: Request, url: URL, path: string, env: Env, user: User): Promise<Response> {
+async function phoneApi(req: Request, url: URL, path: string, env: Env, user: User, fetcher: typeof fetch = fetch): Promise<Response> {
   const now = Date.now();
+  if (path === "/phone/cloud" || path === "/phone/cloud-link") {
+    return (await cloudApi(req, path, { db: env.DB, secret: env.DISCORD_CLIENT_SECRET, userId: user.id, json: (d, st) => json(d, st), fetcher }, body)) ?? fail(405, "method not allowed");
+  }
   if (req.method === "GET" && path === "/phone/status") {
     const p = await env.DB.prepare("SELECT last_seen FROM phone_presence WHERE user_id = ?").bind(user.id).first<{ last_seen: number }>();
-    return json({ pc_last_seen: p?.last_seen ?? null, now });
+    return json({ pc_last_seen: p?.last_seen ?? null, now, cloud: await hasCloud(env.DB, user.id) });
   }
   if (req.method === "GET" && path === "/phone/messages") {
     const dir = url.searchParams.get("dir") ?? "";

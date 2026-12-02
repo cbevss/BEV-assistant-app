@@ -21,7 +21,8 @@ export interface ChatMessage {
   ok?: boolean;
   at: number;
   /** Sent from the user's phone (phone control). */
-  source?: "phone";
+  /** Where a message came from: the phone page, or BEV Cloud answering the phone while the PC was off. */
+  source?: "phone" | "cloud";
   /** What the user attached: names and small previews only. */
   attachments?: Array<{ name: string; kind: "image" | "file" | "text"; thumb?: string }>;
 }

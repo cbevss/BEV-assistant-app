@@ -105,6 +105,24 @@ passcode (`accounts/src/passkeys.ts`, WebAuthn with ES256/RS256).
 - Deleting the account deletes its passkeys. Settings also lists signed-in
   devices and can sign out any of them, or all but this one (`DELETE /sessions`).
 
+## When the PC is off
+
+With phone control on, BEV on the PC can link the account to the user's own
+BEV Cloud (Settings → Account → "Answer from the cloud when the PC is off").
+While the PC is off, the phone page sends requests to `POST /phone/cloud`,
+which passes them to BEV Cloud's `/api/phone-chat` (`accounts/src/cloudlink.ts`).
+BEV Cloud answers with GitHub, web search, weather, the BEV bot's status and
+its own task tools, and queues anything that needs the PC.
+
+- The link stores BEV Cloud's workers.dev address and a key derived from its
+  ADMIN_KEY that's only good for `/api/phone-chat`, sealed with a key derived
+  from the worker's secret.
+- These requests are **not** end-to-end encrypted (BEV Cloud must read them);
+  the phone page says so. Everything else in phone control still is.
+- Requests queued for the PC (`later`), and a copy of each cloud chat
+  (`cloud_log`), go to the PC encrypted as usual and are accepted for a day;
+  normal requests still expire after 10 minutes.
+
 ## Not synced (yet)
 
 Conversation history, API keys and other secrets, connected services, app

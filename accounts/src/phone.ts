@@ -54,7 +54,7 @@ header{flex:none;display:flex;align-items:center;gap:12px;padding:calc(env(safe-
 @media (prefers-reduced-motion:no-preference){.mark.spin::before{animation:spin 14s linear infinite}@keyframes spin{to{transform:rotate(360deg)}}}
 .who{flex:1;min-width:0}.who b{display:block;font-weight:650;letter-spacing:.18em;font-size:15px}
 .pc{font:11px/1.3 var(--mono);color:var(--ink3);display:flex;align-items:center;gap:6px;letter-spacing:.02em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.dot{width:7px;height:7px;border-radius:50%;background:var(--ink3);flex:none}.dot.on{background:var(--ok);box-shadow:0 0 8px var(--ok)}
+.dot{width:7px;height:7px;border-radius:50%;background:var(--ink3);flex:none}.dot.on{background:var(--ok);box-shadow:0 0 8px var(--ok)}.dot.cloud{background:var(--acc);box-shadow:0 0 8px var(--acc)}
 .iconbtn{display:grid;place-items:center;width:40px;height:40px;border-radius:12px;border:1px solid var(--line);background:var(--s1);color:var(--ink2);cursor:pointer;flex:none}
 .iconbtn:active{background:var(--s2);color:var(--ink)}
 main{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:14px 14px 8px;-webkit-overflow-scrolling:touch}
@@ -229,7 +229,7 @@ function seal(obj){var iv=rand(12);return crypto.subtle.encrypt({name:"AES-GCM",
 function openMsg(m){return crypto.subtle.decrypt({name:"AES-GCM",iv:unb64(m.iv),additionalData:aad("to_phone")},key,unb64(m.ct)).then(function(pt){return JSON.parse(td.decode(pt));});}
 function sendToPc(obj){obj.t=Date.now();return seal(obj).then(function(e){return api("/phone/messages",{method:"POST",body:{dir:"to_pc",iv:e.iv,ct:e.ct}});});}
 
-function signOut(){closeSettings();hideLock();if(live.on&&live.panel)stopLive();passkeys=[];key=null;userId=null;var t=token;token=null;localStorage.removeItem("bev_token");kvSet("key",undefined);kvSet("user",undefined);if(t)fetch("/auth/logout",{method:"POST",headers:{authorization:"Bearer "+t}}).catch(function(){});stopPolling();gateSignIn();}
+function signOut(){closeSettings();hideLock();if(live.on&&live.panel)stopLive();passkeys=[];key=null;userId=null;try{localStorage.removeItem("bev_cloud");}catch(e){}var t=token;token=null;localStorage.removeItem("bev_token");kvSet("key",undefined);kvSet("user",undefined);if(t)fetch("/auth/logout",{method:"POST",headers:{authorization:"Bearer "+t}}).catch(function(){});stopPolling();gateSignIn();}
 
 
 // ---- icons (drawn, never HTML)
@@ -265,7 +265,7 @@ function ic(n,cls){var s=document.createElementNS(NS,"svg");s.setAttribute("view
 var DEFAULT_QUICK=[["playpause","Play / pause","Play or pause the music"],["next","Next track","Skip to the next track"],["mute","Mute","Mute the PC's sound"],["lock","Lock PC","Lock my PC"],["clock","Today","What did I do today?"]];
 var ACCENTS={cyan:["#4fb8c4","#24707a"],blue:["#6aa6f5","#2d5e9c"],green:["#5cc28a","#2b7550"],amber:["#e0b252","#86671f"],red:["#ec6f74","#8f3238"],violet:["#a990f2","#5a4796"]};
 var THEME_BG={dark:"#0a0c0f",black:"#000000",light:"#f3f5f7"};
-var PREF_DEFAULTS={theme:"dark",accent:"cyan",text:"m",motion:true,steps:true,times:true,enterSend:false,lock:false,lockAfter:60,display:"current",video:true,awake:true,sound:true,replySound:false,vibrate:true,hidden:[],custom:[],clearedAt:0,noNudge:false};
+var PREF_DEFAULTS={theme:"dark",accent:"cyan",text:"m",motion:true,steps:true,times:true,enterSend:false,lock:false,lockAfter:60,display:"current",video:true,awake:true,sound:true,replySound:false,vibrate:true,hidden:[],custom:[],clearedAt:0,noNudge:false,cloudMode:"cloud",cloudSeen:false};
 function loadPrefs(){var p={};try{p=JSON.parse(localStorage.getItem("bev_prefs")||"{}")||{};}catch(e){}var out={};for(var k in PREF_DEFAULTS)out[k]=(k in p&&typeof p[k]===typeof PREF_DEFAULTS[k]&&Array.isArray(p[k])===Array.isArray(PREF_DEFAULTS[k]))?p[k]:PREF_DEFAULTS[k];if(!ACCENTS[out.accent])out.accent="cyan";if(!THEME_BG[out.theme])out.theme="dark";return out;}
 var prefs=loadPrefs();
 function applyPrefs(){var d=document.documentElement,a=ACCENTS[prefs.accent];d.setAttribute("data-theme",prefs.theme);d.setAttribute("data-text",prefs.text);d.setAttribute("data-motion",prefs.motion?"on":"off");d.style.setProperty("--acc",a[0]);d.style.setProperty("--acc2",a[1]);var m=document.querySelector('meta[name="theme-color"]');if(m)m.setAttribute("content",THEME_BG[prefs.theme]);}
@@ -454,6 +454,14 @@ function renderSettings(){
   if(devices.length>1)dv.push(item("logout","Sign out everywhere else","Every other phone and PC will need to sign in again.",null,{cls:"red",tap:function(){if(!confirm("Sign out every other device?"))return;api("/sessions",{method:"DELETE"}).then(function(){devices=devices.filter(function(d){return d.current;});renderSettings();}).catch(function(){});}}));
   add(group(dv));
 
+  // PC off
+  add(cap("When your PC is off"));
+  add(group([
+    stack("Messages go to",cloudOn?null:"Answering from the cloud needs BEV Cloud: turn on \u201cAnswer from the cloud when the PC is off\u201d in BEV on your PC (Settings \u2192 Account).",seg([["cloud","Cloud BEV"],["wait","Wait for the PC"]],prefs.cloudMode,function(v){prefs.cloudMode=v;savePrefs();checkStatus();renderSettings();},"When your PC is off, messages go to")),
+    item(null,"Show the cloud notice again",null,null,{tap:function(){prefs.cloudSeen=false;savePrefs();showCloudNote();renderSettings();}})
+  ]));
+  add(h("p",{class:"note",text:"Cloud BEV can check GitHub, search the web, check your bot and the weather, and set reminders (they arrive on Telegram). Anything that needs the PC waits for it, for up to a day. Messages to cloud BEV aren't end-to-end encrypted: your BEV Cloud reads them to answer."}));
+
   // Chat
   add(cap("Chat"));
   add(group([
@@ -461,7 +469,7 @@ function renderSettings(){
     item(null,"Show what BEV is doing","Each step BEV takes on your PC, like opening an app.",sw(prefs.steps,set("steps"),false,"Show what BEV is doing")),
     item(null,"Show times",null,sw(prefs.times,set("times"),false,"Show times")),
     item(null,"Return key sends","Off: Return starts a new line and you tap the arrow to send.",sw(prefs.enterSend,set("enterSend"),false,"Return key sends")),
-    item("trash","Clear the chat on this phone","Hides what's here now. BEV on your PC keeps its history.",null,{tap:function(){if(!confirm("Clear the chat on this phone?"))return;prefs.clearedAt=Date.now();savePrefs();renderSettings();}})
+    item("trash","Clear the chat on this phone","Hides what's here now. BEV on your PC keeps its history.",null,{tap:function(){if(!confirm("Clear the chat on this phone?"))return;prefs.clearedAt=Date.now();try{localStorage.removeItem("bev_cloud");}catch(e){}savePrefs();renderSettings();}})
   ]));
 
   // Quick buttons
@@ -747,10 +755,13 @@ function startMain(){
   live.chip=h("button",{class:"chip",type:"button",on:{click:function(){if(live.on)stopLive();else startLive();}}});liveChip(false);
   toolsEl=h("div",{class:"tools"});renderTools();
   nudgeEl=h("div",{class:"nudge",hidden:true});
+  cloudNote=h("div",{class:"nudge",hidden:true});
+  cloudLoad();
   headMark=logo();
   show([
     h("header",{},[headMark,h("div",{class:"who"},[h("b",{text:"BEV"}),h("div",{class:"pc"},[statusDot,statusText])]),h("button",{class:"iconbtn",type:"button","aria-label":"Settings",on:{click:openSettings}},[ic("gear")])]),
     nudgeEl,
+    cloudNote,
     liveNode(),
     mainEl,
     h("footer",{},[toolsEl,attsEl,h("div",{class:"compose"},[attachBtn,input,sendBtn,fileInput])])
@@ -779,7 +790,37 @@ function stopPolling(){clearTimeout(pollTimer);clearInterval(statusTimer);pollTi
 
 function ago(t){var s=Math.round((Date.now()-t)/1000);if(s<60)return "just now";var m=Math.round(s/60);if(m<60)return m+" min ago";var hr=Math.round(m/60);return hr<24?hr+" h ago":Math.round(hr/24)+" d ago";}
 function clock(t){return new Date(t).toLocaleTimeString([], {hour:"2-digit",minute:"2-digit"});}
-function checkStatus(){api("/phone/status").then(function(s){pcSeen=s.pc_last_seen;var on=pcSeen&&s.now-pcSeen<30000;statusDot.className="dot"+(on?" on":"");if(headMark)headMark.classList.toggle("spin",!!on);statusText.textContent=on?"Your PC is online":pcSeen?"PC last seen "+ago(Date.now()-(s.now-pcSeen)):"PC not connected yet";statusText.title=on?"":"Open BEV on your PC and turn on Phone control.";}).catch(function(){});}
+var pcOn=false,cloudOn=false;
+function cloudActive(){return !pcOn&&cloudOn&&prefs.cloudMode==="cloud";}
+function checkStatus(){api("/phone/status").then(function(s){pcSeen=s.pc_last_seen;var on=!!(pcSeen&&s.now-pcSeen<30000);var was=cloudActive();pcOn=on;cloudOn=!!s.cloud;
+  statusDot.className="dot"+(on?" on":cloudActive()?" cloud":"");if(headMark)headMark.classList.toggle("spin",on);
+  statusText.textContent=on?"Your PC is online":cloudActive()?"PC off \u00b7 answering from the cloud":pcSeen?"PC last seen "+ago(Date.now()-(s.now-pcSeen)):"PC not connected yet";
+  statusText.title=on||cloudActive()?"":"Open BEV on your PC and turn on Phone control.";
+  if(input)input.placeholder=cloudActive()?"Ask BEV (PC is off)\u2026":"Ask BEV\u2026";
+  showCloudNote();if(was!==cloudActive())render();}).catch(function(){});}
+var cloudNote=null;
+function showCloudNote(){if(!cloudNote)return;var show=cloudActive()&&!prefs.cloudSeen;cloudNote.hidden=!show;if(!show||cloudNote.firstChild)return;
+  cloudNote.appendChild(ic("info"));cloudNote.appendChild(h("span",{text:"Your PC is off, so BEV is answering from the cloud: GitHub, the web, weather, your bot and reminders. PC jobs wait for the PC. Cloud messages aren't end-to-end encrypted."}));
+  cloudNote.appendChild(h("button",{class:"mini go",type:"button",on:{click:function(){prefs.cloudSeen=true;savePrefs();showCloudNote();}}},["OK"]));}
+
+// ---- PC-off mode: chats with the cloud are kept on this phone (the PC gets a copy when it's back)
+var CLOUD_KEEP=80;
+function cloudLoad(){try{var j=JSON.parse(localStorage.getItem("bev_cloud")||"{}");if(j.u===userId&&Array.isArray(j.items))j.items.forEach(function(it){if(it&&it.id&&!feed.has(it.id)){it.pending=false;feed.set(it.id,it);}});}catch(e){}}
+function cloudSave(){var items=[];feed.forEach(function(it){if(it.source==="cloud"||it.cloud)items.push(it);});items.sort(function(a,b){return a.at-b.at;});try{localStorage.setItem("bev_cloud",JSON.stringify({u:userId,items:items.slice(-CLOUD_KEEP)}));}catch(e){}}
+function cloudHistory(){var l=[];feed.forEach(function(it){if((it.role==="user"||it.role==="assistant")&&it.text&&!it.pending)l.push(it);});l.sort(function(a,b){return a.at-b.at;});return l.slice(-12).map(function(it){return {role:it.role,content:String(it.text)};});}
+function cloudSend(id,text){
+  var history=cloudHistory();
+  feed.set(id,{id:id,role:"user",text:text,at:Date.now(),source:"cloud",pending:true});cloudSave();render();
+  api("/phone/cloud",{method:"POST",body:{text:text,history:history}}).then(function(r){
+    var u=feed.get(id);if(u)u.pending=false;
+    var rep={id:id+"-r",role:"assistant",text:r.reply,at:Date.now(),source:"cloud"};feed.set(rep.id,rep);
+    var log=[u,rep];
+    (r.for_pc||[]).forEach(function(x,i){var t={id:id+"-p"+i,role:"tool",label:"Passed to your PC for when it's on",text:x,ok:true,at:Date.now()+i+1,source:"cloud"};feed.set(t.id,t);log.push(t);
+      sendToPc({type:"later",id:newId(),text:x}).catch(function(e){t.ok=false;t.label="Couldn't pass this to your PC";t.text=x+" ("+e.message+")";render();});});
+    sendToPc({type:"cloud_log",id:newId(),items:log.filter(Boolean).map(function(it){return {id:it.id,role:it.role,text:it.text,label:it.label,at:it.at};})}).catch(function(){});
+    cloudSave();alertMe("reply");stickToBottom=true;render();
+  }).catch(function(e){var it=feed.get(id);if(it&&it.pending){it.failed=e.message;render();}});
+}
 
 var primed=false;
 function poll(first){
@@ -804,9 +845,14 @@ function handle(p){
 function send(){
   var text=input.value.trim();if(!text&&!pend.length)return;
   var files=pend.map(function(p){return {name:p.name,mime:p.mime,data:p.data};});
-  var id=newId();feed.set(id,{id:id,role:"user",text:text,files:files.map(function(f){return f.name;}),at:Date.now(),source:"phone",pending:true});
-  input.value="";input.style.height="auto";pend=[];renderAtts();sendBtn.disabled=true;stickToBottom=true;render();
-  sendToPc(files.length?{type:"ask",id:id,text:text,files:files}:{type:"ask",id:id,text:text}).then(function(){poll();}).catch(function(e){var it=feed.get(id);if(it&&it.pending){it.failed=e.message;render();}});
+  var id=newId();
+  input.value="";input.style.height="auto";sendBtn.disabled=true;stickToBottom=true;
+  if(cloudActive()&&!files.length&&text){pend=[];renderAtts();cloudSend(id,text);return;}
+  feed.set(id,{id:id,role:"user",text:text,files:files.map(function(f){return f.name;}),at:Date.now(),source:"phone",pending:true,later:!pcOn});
+  pend=[];renderAtts();render();
+  // While the PC is off, a request waits (up to a day) and runs when it's back.
+  var msg={type:pcOn?"ask":"later",id:id,text:text};if(files.length)msg.files=files;
+  sendToPc(msg).then(function(){if(!pcOn){var it=feed.get(id);if(it){it.pending=false;it.queued=true;render();}}poll();}).catch(function(e){var it=feed.get(id);if(it&&it.pending){it.failed=e.message;render();}});
 }
 function askScreen(){var id=newId();feed.set(id,{id:id,role:"tool",label:"Asked your PC for a screenshot",text:"",ok:true,at:Date.now(),local:true});stickToBottom=true;render();sendToPc({type:"screen",id:id}).then(function(){poll();}).catch(function(e){var it=feed.get(id);it.ok=false;it.text=e.message;render();});}
 function answer(a,allow){a.stage=allow?"sent-allow":"sent-deny";render();sendToPc({type:"approve",id:newId(),re:a.id,allow:allow}).then(function(){poll();}).catch(function(e){a.stage="ask";a.err=e.message;render();});}
@@ -820,15 +866,15 @@ function render(){
   shots.forEach(function(s){if(s.at>=cut)items.push({at:s.at,kind:"shot",s:s});});
   items.sort(function(x,y){return x.at-y.at;});
   mainEl.textContent="";
-  if(!items.length)mainEl.appendChild(h("div",{class:"empty"},[logo(true),h("h2",{text:"What can I do for you?"}),h("p",{text:"What BEV does on your PC shows up here, whether you ask from here or at the PC."}),
-    h("div",{class:"ideas"},[["download","Is my download finished?"],["music","Pause the music"],["search","What's on my screen right now?"]].map(function(x){return h("button",{class:"idea",type:"button",on:{click:function(){input.value=x[1];send();}}},[ic(x[0]),x[1]]);}))]));
+  if(!items.length)mainEl.appendChild(h("div",{class:"empty"},[logo(true),h("h2",{text:"What can I do for you?"}),h("p",{text:cloudActive()?"Your PC is off. Ask about GitHub, the web, the weather or your bot, or queue something for the PC.":"What BEV does on your PC shows up here, whether you ask from here or at the PC."}),
+    h("div",{class:"ideas"},(cloudActive()?[["bolt","Any GitHub notifications?"],["info","Is my Discord bot OK?"],["clock","What's the weather tomorrow?"]]:[["download","Is my download finished?"],["music","Pause the music"],["search","What's on my screen right now?"]]).map(function(x){return h("button",{class:"idea",type:"button",on:{click:function(){input.value=x[1];send();}}},[ic(x[0]),x[1]]);}))]));
   items.forEach(function(x){mainEl.appendChild(x.kind==="feed"?feedNode(x.it):x.kind==="approval"?approvalNode(x.a):shotNode(x.s));});
   if(stickToBottom)mainEl.scrollTop=mainEl.scrollHeight;
 }
 function feedNode(it){
-  if(it.role==="tool"){var ok=it.ok!==false;return h("div",{class:"step "+(ok?"ok":"bad")},[h("span",{class:"s","aria-hidden":"true",text:ok?"✓":"✕"}),h("div",{},[h("span",{text:it.label||"Did something"}),it.text?h("small",{text:it.text}):null])]);}
-  var who=it.role==="user"?(it.source==="phone"?"You, from your phone":"You, at the PC"):"BEV";
-  var meta=who+(prefs.times?" · "+clock(it.at||Date.now()):"")+(it.pending?(it.failed?" · didn't send: "+it.failed:" · sending…"):"");
+  if(it.role==="tool"){var ok=it.ok!==false;if(it.source==="cloud"&&ok)return h("div",{class:"step ok"},[h("span",{class:"s","aria-hidden":"true",text:"\u21aa"}),h("div",{},[h("span",{text:it.label||"Passed to your PC"}),it.text?h("small",{text:it.text}):null])]);return h("div",{class:"step "+(ok?"ok":"bad")},[h("span",{class:"s","aria-hidden":"true",text:ok?"✓":"✕"}),h("div",{},[h("span",{text:it.label||"Did something"}),it.text?h("small",{text:it.text}):null])]);}
+  var who=it.role==="user"?(it.source==="cloud"?"You, to cloud BEV":it.source==="phone"?"You, from your phone":"You, at the PC"):it.source==="cloud"?"BEV, from the cloud":"BEV";
+  var meta=who+(prefs.times?" · "+clock(it.at||Date.now()):"")+(it.pending?(it.failed?" · didn't send: "+it.failed:it.source==="cloud"?" · thinking…":" · sending…"):it.queued?" · waiting for your PC":"");
   var files=Array.isArray(it.files)&&it.files.length?h("div",{class:"files",text:"📎 "+it.files.map(String).join(", ")}):null;
   return h("div",{class:"row "+it.role+(it.pending?" pending":"")},[h("div",{class:"col"},[it.text?h("div",{class:"bubble",text:it.text}):null,files,h("div",{class:"meta",text:meta})])]);
 }

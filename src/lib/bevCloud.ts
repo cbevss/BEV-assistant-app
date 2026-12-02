@@ -14,6 +14,8 @@ export interface CloudStatus {
   telegramLinked: boolean;
   calls: boolean;
   timezone: string;
+  /** What BEV Cloud can use (no keys). Missing on older BEV Cloud versions. */
+  integrations?: { github: boolean; bot: boolean; weather: boolean; home_town: string | null; search: boolean };
 }
 
 export class CloudNotConnected extends Error {
@@ -56,5 +58,9 @@ export const bevCloud = {
   updateTask: async (id: number, args: Record<string, unknown>) =>
     (await call<{ result: string }>(`/api/tasks/${id}`, { method: "PATCH", body: args })).result,
   deleteTask: async (id: number) => (await call<{ result: string }>(`/api/tasks/${id}`, { method: "DELETE" })).result,
+  /** Hands BEV Cloud the keys it needs to check GitHub, the bot, weather and search while the PC is off. */
+  pushIntegrations: (body: Record<string, string>) => call<{ ok: boolean }>("/api/integrations", { method: "POST", body }),
+  /** The key the phone page uses for BEV Cloud: only good for answering the phone. */
+  phoneKey: async () => (await call<{ key: string }>("/api/phone-key")).key,
   report: async (text: string, urgent = false) => (await call<{ result: string }>("/api/report", { method: "POST", body: { text, urgent } })).result,
 };
