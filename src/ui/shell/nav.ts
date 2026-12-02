@@ -22,7 +22,7 @@ export const SETTINGS_NAV: NavItem[] = [
   { to: "/settings/voice", label: "Voice & microphone", icon: Mic, keywords: "audio mic wake word speech whisper voice output speaker" },
   { to: "/settings/ai", label: "AI & models", icon: Cpu, keywords: "provider anthropic claude openai ollama api key model routing" },
   { to: "/settings/usage", label: "Usage", icon: Gauge, keywords: "cost spending limit budget tokens price money bill" },
-  { to: "/settings/services", label: "Connected services", icon: Plug, keywords: "integrations home assistant spotify gmail calendar github discord mcp web search cloud telegram phone" },
+  { to: "/settings/services", label: "Connected services", icon: Plug, keywords: "integrations home assistant spotify gmail calendar github discord whatsapp mcp web search cloud telegram phone" },
   { to: "/settings/apps", label: "Apps", icon: AppWindow, keywords: "installed applications index rescan" },
   { to: "/settings/appearance", label: "Appearance", icon: Palette, keywords: "accent colour theme overlay motion" },
   { to: "/settings/privacy", label: "Privacy & security", icon: ShieldCheck, keywords: "permissions approvals tools privacy" },

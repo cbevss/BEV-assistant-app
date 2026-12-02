@@ -5,6 +5,7 @@ import { AiModels } from "./AiModels";
 import { bevCloud, CLOUD_KEY_SECRET, normaliseCloudUrl } from "@/lib/bevCloud";
 import { WebSearchCard, HomeAssistantCard, SpotifyCard, GoogleCard, GitHubCard, DiscordCard, BevBotCard, McpCard } from "../components/ConnectorCards";
 import { PageHeader, Section, Field, TextInput, Button, StatusPill } from "../components/Form";
+import { WhatsAppLink } from "../components/WhatsAppLink";
 
 type Check = { ok: boolean | null; msg: string };
 
@@ -14,7 +15,7 @@ export function Integrations({ part = "ai" }: { part?: "ai" | "services" }) {
       {part === "ai" && <AiModels />}
       {part === "services" && (
         <>
-      <PageHeader title="Connected services" subtitle="Your phone, smart home, music, email, code and other tools BEV can use. Tokens are stored in Windows Credential Manager." />
+      <PageHeader title="Connected services" subtitle="Your phone, smart home, music, email, messages, code and other tools BEV can use. Tokens are stored in Windows Credential Manager." />
       <BevCloudCard />
       <WebSearchCard />
       <HomeAssistantCard />
@@ -22,6 +23,9 @@ export function Integrations({ part = "ai" }: { part?: "ai" | "services" }) {
       <GoogleCard />
       <GitHubCard />
       <DiscordCard />
+      <Section title="WhatsApp">
+        <WhatsAppLink />
+      </Section>
       <BevBotCard />
       <McpCard />
         </>
