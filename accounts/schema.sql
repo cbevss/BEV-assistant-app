@@ -136,3 +136,19 @@ CREATE TABLE IF NOT EXISTS webauthn_challenges (
   purpose TEXT NOT NULL,
   created_at INTEGER NOT NULL
 );
+
+-- "PC is off" mode: the user's own BEV Cloud, which answers the phone page
+-- while the PC is off. key is the phone-chat key (only good for BEV Cloud's
+-- /api/phone-chat), sealed with a key derived from the worker's secret.
+CREATE TABLE IF NOT EXISTS cloud_links (
+  user_id TEXT PRIMARY KEY,
+  url TEXT NOT NULL,
+  key_iv TEXT NOT NULL,
+  key_ct TEXT NOT NULL,
+  updated_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS cloud_rate (
+  user_id TEXT PRIMARY KEY,
+  minute INTEGER NOT NULL,
+  n INTEGER NOT NULL
+);

@@ -101,5 +101,8 @@ export const api = {
   /** Live video set-up messages (sealed) between the PC and the phone. */
   phoneRtcSend: (t: string, to: "pc" | "phone", iv: string, ct: string) => call<{ ok: boolean }>("/phone/rtc", t, { method: "POST", body: { to, iv, ct } }),
   phoneRtcInbox: (t: string, after: number) => call<{ messages: Array<{ id: number; iv: string; ct: string }>; latest: number }>(`/phone/rtc?for=pc&after=${after}`, t),
+  /** PC-off mode: link the phone page to this user's BEV Cloud (or unlink). */
+  cloudLink: (t: string, url: string, key: string) => call<{ ok: boolean }>("/phone/cloud-link", t, { method: "PUT", body: { url, key } }),
+  cloudUnlink: (t: string) => call<{ ok: boolean }>("/phone/cloud-link", t, { method: "DELETE" }),
   phoneIce: (t: string) => call<{ iceServers: RTCIceServer[]; relay: boolean }>("/phone/ice", t),
 };

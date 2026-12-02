@@ -276,6 +276,22 @@ class PhoneLink {
       void this.sendScreen().catch((e) => this.send({ type: "feed", items: [{ id: `${m.id}-r`, role: "tool", label: "Couldn't take a screenshot", text: String(e instanceof Error ? e.message : e), ok: false, at: Date.now() }] }));
       return;
     }
+    if (m.type === "cloud_log") {
+      // What cloud BEV said while the PC was off goes in the chat here too (same ids, so the phone doesn't show it twice).
+      const a = useAssistant.getState();
+      const have = new Set(a.messages.map((x) => x.id));
+      for (const it of m.items) {
+        if (have.has(it.id)) continue;
+        if (it.role === "tool") a.pushMessage({ id: it.id, role: "tool", content: `${it.label ?? "Cloud"}: ${it.text}`, toolName: "cloud_pass", ok: true, source: "cloud" });
+        else a.pushMessage({ id: it.id, role: it.role, content: it.text, source: "cloud" });
+      }
+      return;
+    }
+    if (m.type === "later") {
+      const when = new Date(m.t).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+      useAssistant.getState().pushMessage({ role: "tool", content: `Your phone asked for this at ${when}, while the PC was off. Doing it now.`, toolName: "phone_later", ok: true });
+      void notify("BEV", `Doing what you asked from your phone at ${when}.`).catch(() => {});
+    }
     // One request at a time, in order.
     this.queue = this.queue.then(() => this.ask(m.id, m.text, m.files ?? [])).catch(() => {});
   }

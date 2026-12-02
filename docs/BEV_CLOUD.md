@@ -127,3 +127,13 @@ me if it drops under £400."*
   Very large web pages may need the $5/month Workers plan, but most don't.
 - **Changing a key:** run `gh secret set NAME` again, then `gh workflow run "BEV Cloud"`.
 - **Commands:** `/tasks`, `/reports`, `/clear`, `/call`, `/help`.
+
+## GitHub, the bot, weather and search
+
+BEV on the PC sends BEV Cloud the keys it already has for GitHub, the BEV bot
+and Brave Search, plus the home town (`POST /api/integrations`, stored
+encrypted). BEV Cloud can then check GitHub (notifications, repos, issues,
+pull requests, Actions builds, releases), the bot's status, the weather and
+the web, in Telegram and for the phone page while the PC is off
+(`POST /api/phone-chat`, see ACCOUNTS.md). Without a Brave key, web search
+uses Claude's own search when the AI is Anthropic.

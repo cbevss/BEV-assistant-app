@@ -6,6 +6,7 @@ import { MIN_PASSPHRASE } from "@/account/crypto";
 import { PageHeader, Section, Field, Button, TextInput, Notice, StatusPill, Toggle } from "../components/Form";
 import { useSettings } from "@/state/settings";
 import { usePhone } from "@/account/phone";
+import { useCloudLink } from "@/account/cloudLink";
 import { ACCOUNTS_URL } from "@/account/config";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 
@@ -21,6 +22,7 @@ const ago = (t: number | null) => {
 function PhoneControl() {
   const { settings, update } = useSettings();
   const phone = usePhone();
+  const cloud = useCloudLink();
   const [copied, setCopied] = useState(false);
   const url = `${ACCOUNTS_URL.replace(/\/+$/, "")}/phone`;
   const on = settings.phoneControl;
@@ -49,6 +51,23 @@ function PhoneControl() {
             {copied ? "Copied" : "Copy link"}
           </Button>
         </Field>
+      )}
+      {on && (
+        <Field
+          label="Answer from the cloud when the PC is off"
+          hint={
+            cloud.state === "needs-cloud"
+              ? "Needs BEV Cloud: connect it in Integrations → BEV Cloud."
+              : "While this PC is off, BEV Cloud answers your phone: GitHub, web search, weather, your Discord bot and reminders (on Telegram). Anything that needs the PC waits for it. BEV Cloud gets your GitHub, bot and search keys for this, and reads those messages to answer, so they aren't end-to-end encrypted."
+          }
+        >
+          <Toggle label="Answer from the cloud" checked={settings.phoneCloud !== false} onChange={(phoneCloud) => update({ phoneCloud })} />
+        </Field>
+      )}
+      {on && settings.phoneCloud !== false && cloud.state === "error" && cloud.error && (
+        <div className="px-4 py-3">
+          <Notice tone="danger">Answering from the cloud: {cloud.error}</Notice>
+        </div>
       )}
       {on && phone.error && (
         <div className="px-4 py-3">
