@@ -4,6 +4,7 @@
  * mirrors to the phone) and, unless BEV is busy, a spoken announcement.
  * Unlike BEV's own observations these aren't held back while gaming.
  */
+import { notifyPhone } from "./phoneNotify";
 import { notify } from "./notify";
 import { useAssistant } from "@/state/assistant";
 import { playChime } from "@/voice/sounds";
@@ -51,6 +52,7 @@ export async function alertUser(title: string, body: string, opts: { speak?: str
   if (away) missed.push((body || title).replace(/\.$/, "").replace(/^./, (c) => c.toLowerCase()));
   playChime("done", true);
   void notify(title, body);
+  notifyPhone("alert", title, body);
   useAssistant.getState().pushMessage({ role: "tool", content: `${title}${body ? `: ${body}` : ""}`, toolName: opts.toolName ?? "alert", ok: true });
   if (opts.speak && deps) await deps.announce(opts.speak).catch(() => false);
 }

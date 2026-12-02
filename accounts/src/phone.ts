@@ -229,7 +229,7 @@ function seal(obj){var iv=rand(12);return crypto.subtle.encrypt({name:"AES-GCM",
 function openMsg(m){return crypto.subtle.decrypt({name:"AES-GCM",iv:unb64(m.iv),additionalData:aad("to_phone")},key,unb64(m.ct)).then(function(pt){return JSON.parse(td.decode(pt));});}
 function sendToPc(obj){obj.t=Date.now();return seal(obj).then(function(e){return api("/phone/messages",{method:"POST",body:{dir:"to_pc",iv:e.iv,ct:e.ct}});});}
 
-function signOut(){closeSettings();hideLock();if(live.on&&live.panel)stopLive();passkeys=[];key=null;userId=null;try{localStorage.removeItem("bev_cloud");}catch(e){}var t=token;token=null;localStorage.removeItem("bev_token");kvSet("key",undefined);kvSet("user",undefined);if(t)fetch("/auth/logout",{method:"POST",headers:{authorization:"Bearer "+t}}).catch(function(){});stopPolling();gateSignIn();}
+function signOut(){if(push.sub&&token){var ep=push.sub.endpoint;api("/push/subscribe",{method:"DELETE",body:{endpoint:ep}}).catch(function(){});push.sub.unsubscribe().catch(function(){});push.sub=null;}closeSettings();hideLock();if(live.on&&live.panel)stopLive();passkeys=[];key=null;userId=null;try{localStorage.removeItem("bev_cloud");}catch(e){}var t=token;token=null;localStorage.removeItem("bev_token");kvSet("key",undefined);kvSet("user",undefined);if(t)fetch("/auth/logout",{method:"POST",headers:{authorization:"Bearer "+t}}).catch(function(){});stopPolling();gateSignIn();}
 
 
 // ---- icons (drawn, never HTML)
@@ -265,7 +265,7 @@ function ic(n,cls){var s=document.createElementNS(NS,"svg");s.setAttribute("view
 var DEFAULT_QUICK=[["playpause","Play / pause","Play or pause the music"],["next","Next track","Skip to the next track"],["mute","Mute","Mute the PC's sound"],["lock","Lock PC","Lock my PC"],["clock","Today","What did I do today?"]];
 var ACCENTS={cyan:["#4fb8c4","#24707a"],blue:["#6aa6f5","#2d5e9c"],green:["#5cc28a","#2b7550"],amber:["#e0b252","#86671f"],red:["#ec6f74","#8f3238"],violet:["#a990f2","#5a4796"]};
 var THEME_BG={dark:"#0a0c0f",black:"#000000",light:"#f3f5f7"};
-var PREF_DEFAULTS={theme:"dark",accent:"cyan",text:"m",motion:true,steps:true,times:true,enterSend:false,lock:false,lockAfter:60,display:"current",video:true,awake:true,sound:true,replySound:false,vibrate:true,hidden:[],custom:[],clearedAt:0,noNudge:false,cloudMode:"cloud",cloudSeen:false};
+var PREF_DEFAULTS={theme:"dark",accent:"cyan",text:"m",motion:true,steps:true,times:true,enterSend:false,lock:false,lockAfter:60,display:"current",video:true,awake:true,sound:true,replySound:false,vibrate:true,hidden:[],custom:[],clearedAt:0,noNudge:false,cloudMode:"cloud",cloudSeen:false,pushKinds:["approval","reply","alert"]};
 function loadPrefs(){var p={};try{p=JSON.parse(localStorage.getItem("bev_prefs")||"{}")||{};}catch(e){}var out={};for(var k in PREF_DEFAULTS)out[k]=(k in p&&typeof p[k]===typeof PREF_DEFAULTS[k]&&Array.isArray(p[k])===Array.isArray(PREF_DEFAULTS[k]))?p[k]:PREF_DEFAULTS[k];if(!ACCENTS[out.accent])out.accent="cyan";if(!THEME_BG[out.theme])out.theme="dark";return out;}
 var prefs=loadPrefs();
 function applyPrefs(){var d=document.documentElement,a=ACCENTS[prefs.accent];d.setAttribute("data-theme",prefs.theme);d.setAttribute("data-text",prefs.text);d.setAttribute("data-motion",prefs.motion?"on":"off");d.style.setProperty("--acc",a[0]);d.style.setProperty("--acc2",a[1]);var m=document.querySelector('meta[name="theme-color"]');if(m)m.setAttribute("content",THEME_BG[prefs.theme]);}
@@ -379,6 +379,31 @@ function unlockApp(b,err){
 }
 document.addEventListener("visibilitychange",function(){if(document.hidden){if(!hiddenAt)hiddenAt=Date.now();wakeOff();}else{if(lockOn()&&key&&hiddenAt&&Date.now()-hiddenAt>=prefs.lockAfter*1000)showLock();if(!lockEl)hiddenAt=0;if(live.on)wakeOn();}});
 
+// ---- push notifications (Android, and iPhone once BEV is on the home screen)
+var PUSH=!!("serviceWorker" in navigator&&"PushManager" in window&&"Notification" in window);
+var IOS=/iPhone|iPad/.test(navigator.userAgent);
+function standalone(){return window.matchMedia("(display-mode: standalone)").matches||navigator.standalone===true;}
+var push={sub:null,key:null,busy:false,err:"",msg:""};
+function swReg(){return navigator.serviceWorker.register("/phone-sw.js",{scope:"/"}).then(function(){return navigator.serviceWorker.ready;});}
+function pushLoad(){if(!PUSH)return Promise.resolve();
+  if(!push.key)api("/push/key").then(function(j){push.key=j.key;}).catch(function(){});
+  return navigator.serviceWorker.getRegistration("/").then(function(r){return r?r.pushManager.getSubscription():null;}).then(function(sub){push.sub=sub;}).catch(function(){});}
+function pushSave(sub){var j=sub.toJSON();return api("/push/subscribe",{method:"POST",body:{endpoint:j.endpoint,keys:j.keys,kinds:prefs.pushKinds}});}
+function pushOn(){
+  push.busy=true;push.err="";push.msg="";renderSettings();
+  // Asked straight from the tap: iPhones only show the question then.
+  Notification.requestPermission().then(function(p){
+    if(p!=="granted")throw new Error(p==="denied"?"Notifications are blocked for BEV. Allow them in your phone's Settings, then try again.":"Notifications weren't allowed.");
+    return Promise.all([swReg(),push.key?push.key:api("/push/key").then(function(j){return push.key=j.key;})]);
+  }).then(function(x){return x[0].pushManager.getSubscription().then(function(old){return old||x[0].pushManager.subscribe({userVisibleOnly:true,applicationServerKey:unb64url(x[1])});});})
+  .then(function(sub){push.sub=sub;return pushSave(sub);})
+  .then(function(){push.msg="Notifications are on. Send a test to check.";})
+  .catch(function(e){push.err=e.message||"That didn't work.";})
+  .then(function(){push.busy=false;renderSettings();});
+}
+function pushOff(){var sub=push.sub;push.sub=null;renderSettings();if(!sub)return Promise.resolve();
+  return api("/push/subscribe",{method:"DELETE",body:{endpoint:sub.endpoint}}).catch(function(){}).then(function(){return sub.unsubscribe();}).catch(function(){});}
+
 // ---- settings
 var sheet=null,sbody=null,devices=[],pk={busy:false,err:"",offer:null,out:null,msg:""};
 function sw(on,fn,dis,label){var b=h("button",{class:"switch",type:"button",role:"switch","aria-checked":on?"true":"false","aria-label":label||"",disabled:!!dis});b.addEventListener("click",function(){fn(!on);});return b;}
@@ -404,7 +429,7 @@ function openSettings(){
   renderSettings();
   if(!sheet.classList.contains("open")){history.pushState({bevSettings:1},"");sheet.classList.add("open");}
   if(PK)regPrep=prep("/passkeys/options",true);
-  Promise.all([loadPasskeys(),api("/me").then(function(m){devices=m.devices||[];userName=m.user.name||userName;}).catch(function(){})]).then(renderSettings);
+  Promise.all([loadPasskeys(),pushLoad(),api("/me").then(function(m){devices=m.devices||[];userName=m.user.name||userName;}).catch(function(){})]).then(renderSettings);
 }
 function closeSettings(){if(sheet)sheet.classList.remove("open");}
 window.addEventListener("popstate",function(){if(sheet&&sheet.classList.contains("open"))closeSettings();});
@@ -492,13 +517,33 @@ function renderSettings(){
   if(navigator.wakeLock)lv.push(item(null,"Keep the phone awake","Stops the screen dimming while you watch.",sw(prefs.awake,function(v){prefs.awake=v;savePrefs();if(live.on){if(v)wakeOn();else wakeOff();}renderSettings();},false,"Keep the phone awake")));
   add(group(lv));
 
-  // Alerts
-  add(cap("Alerts"));
+  // Notifications
+  add(cap("Notifications"));
+  var nt=[];
+  if(!PUSH&&IOS&&!standalone())nt.push(item("home","Add BEV to your home screen first","iPhones only send notifications to apps on the home screen. In Safari tap Share, then \u201cAdd to Home Screen\u201d, open BEV from there and come back here."));
+  else if(!PUSH)nt.push(item("info","Not available in this browser","Open BEV in Chrome, or on iPhone add it to your home screen."));
+  else{
+    var on=!!push.sub;
+    nt.push(item("bolt",push.busy?"Turning on\u2026":"Notifications on this phone","Even when BEV is closed. They don't buzz while you're looking at BEV.",sw(on,function(v){if(v)pushOn();else pushOff();},push.busy,"Notifications on this phone")));
+    if(on){
+      [["approval","When BEV needs your OK"],["reply","When BEV replies"],["alert","Alerts from your PC","Watches, timers, reminders and things BEV notices."]].forEach(function(k){
+        var has=prefs.pushKinds.indexOf(k[0])>=0;
+        nt.push(item(null,k[1],k[2]||null,sw(has,function(v){prefs.pushKinds=prefs.pushKinds.filter(function(x){return x!==k[0];});if(v)prefs.pushKinds.push(k[0]);savePrefs();if(push.sub)pushSave(push.sub).catch(function(e){push.err=e.message;renderSettings();});renderSettings();},false,k[1])));});
+      nt.push(item("send","Send a test notification",null,null,{tap:function(){push.err="";push.msg="Sent. Lock your phone or switch apps to see it.";renderSettings();
+        api("/push/test",{method:"POST",body:{endpoint:push.sub.endpoint}}).catch(function(e){push.err=e.message;push.msg="";renderSettings();});}}));
+    }
+  }
+  add(group(nt));
+  if(push.err)add(h("div",{class:"err note",role:"alert",text:push.err}));
+  if(push.msg)add(h("p",{class:"note",text:push.msg}));
+  add(h("p",{class:"note",text:"What a notification says is encrypted by your PC for this phone, so the BEV service can't read it."}));
+
+  // In-app sounds
+  add(cap("While BEV is open"));
   var al=[item(null,"Sound when BEV needs your OK",null,sw(prefs.sound,function(v){prefs.sound=v;savePrefs();wakeAudio();if(v)setTimeout(function(){alertMe("approval");},60);renderSettings();},false,"Sound when BEV needs your OK")),
     item(null,"Sound when BEV replies",null,sw(prefs.replySound,function(v){prefs.replySound=v;savePrefs();wakeAudio();if(v)setTimeout(function(){alertMe("reply");},60);renderSettings();},false,"Sound when BEV replies"))];
   if(navigator.vibrate)al.push(item(null,"Vibrate",null,sw(prefs.vibrate,set("vibrate"),false,"Vibrate")));
   add(group(al));
-  add(h("p",{class:"note",text:"Alerts play while BEV is open on your phone. For alerts when it's closed, BEV can message you on Telegram from your PC."}));
 
   // Appearance
   add(cap("Appearance"));
@@ -769,6 +814,7 @@ function startMain(){
   render();
   poll(true);
   checkStatus();
+  if(PUSH)pushLoad().then(function(){if(push.sub)pushSave(push.sub).catch(function(){});});
   statusTimer=setInterval(checkStatus,10000);
   if(PK)loadPasskeys().then(function(list){
     if(list.length||prefs.noNudge||!nudgeEl)return;
@@ -826,7 +872,7 @@ var primed=false;
 function poll(first){
   clearTimeout(pollTimer);
   if(!token||!key)return;
-  api("/phone/messages?dir=to_phone&since="+cursor).then(function(r){
+  api("/phone/messages?dir=to_phone&since="+cursor+(document.hidden?"":"&visible=1")).then(function(r){
     var ms=r.messages||[];
     return ms.reduce(function(p,m){return p.then(function(){cursor=Math.max(cursor,m.id);return openMsg(m).then(handle,function(){});});},Promise.resolve()).then(function(){if(ms.length||first)render();primed=true;});
   }).catch(function(){}).then(function(){pollTimer=setTimeout(poll,document.hidden?15000:2500);});
@@ -943,9 +989,53 @@ export function phonePage(): Response {
     headers: {
       "content-type": "text/html; charset=utf-8",
       "cache-control": "no-store",
-      "content-security-policy": `default-src 'none'; script-src 'nonce-${nonce}'; style-src 'nonce-${nonce}'; img-src data: 'self'; media-src blob: mediastream:; manifest-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`,
+      "content-security-policy": `default-src 'none'; script-src 'nonce-${nonce}'; style-src 'nonce-${nonce}'; img-src data: 'self'; media-src blob: mediastream:; manifest-src 'self'; worker-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`,
       "x-content-type-options": "nosniff",
       "referrer-policy": "no-referrer",
     },
+  });
+}
+
+/**
+ * The phone page's service worker: shows push notifications. The PC seals the
+ * text with the phone key, which this reads from the page's own storage, so
+ * the BEV service never sees what a notification says.
+ */
+const SERVICE_WORKER = `"use strict";
+var TITLES={approval:"BEV needs your OK",reply:"BEV",alert:"BEV",test:"BEV"};
+var FALLBACK={approval:"BEV needs your OK on something. Open BEV to answer.",reply:"BEV replied.",alert:"Something you asked BEV to watch for just happened.",test:"Notifications are working."};
+self.addEventListener("install",function(){self.skipWaiting();});
+self.addEventListener("activate",function(e){e.waitUntil(self.clients.claim());});
+function idb(){return new Promise(function(res,rej){var r=indexedDB.open("bev-phone",1);r.onupgradeneeded=function(){r.result.createObjectStore("kv");};r.onsuccess=function(){res(r.result);};r.onerror=function(){rej(r.error);};});}
+function get(k){return idb().then(function(db){return new Promise(function(res){var q=db.transaction("kv").objectStore("kv").get(k);q.onsuccess=function(){res(q.result);};q.onerror=function(){res(undefined);};});});}
+function unb64(s){s=String(s).replace(/-/g,"+").replace(/_/g,"/");while(s.length%4)s+="=";return Uint8Array.from(atob(s),function(c){return c.charCodeAt(0);});}
+function open(d){
+  if(!d.iv||!d.ct)return Promise.resolve(null);
+  return Promise.all([get("key"),get("user")]).then(function(x){
+    if(!x[0]||!x[1])return null;
+    return crypto.subtle.decrypt({name:"AES-GCM",iv:unb64(d.iv),additionalData:new TextEncoder().encode("bev-phone:notify:"+x[1])},x[0],unb64(d.ct)).then(function(pt){return JSON.parse(new TextDecoder().decode(pt));});
+  }).catch(function(){return null;});
+}
+self.addEventListener("push",function(e){
+  var d={};try{d=e.data?e.data.json():{};}catch(x){}
+  var k=TITLES[d.k]?d.k:"reply";
+  e.waitUntil(open(d).then(function(m){
+    var title=(m&&m.title)||d.title||TITLES[k],body=(m&&m.body)||d.body||FALLBACK[k];
+    return self.registration.showNotification(String(title).slice(0,80),{body:String(body).slice(0,300),icon:"/phone/icon-192.png",badge:"/phone/icon-192.png",
+      tag:k==="approval"?"bev-approval":k==="reply"?"bev-reply":undefined,renotify:k!=="reply",requireInteraction:k==="approval",data:{url:"/phone"}});
+  }));
+});
+self.addEventListener("notificationclick",function(e){
+  e.notification.close();
+  e.waitUntil(self.clients.matchAll({type:"window",includeUncontrolled:true}).then(function(list){
+    for(var i=0;i<list.length;i++){if(/\\/phone/.test(list[i].url)&&"focus" in list[i])return list[i].focus();}
+    return self.clients.openWindow("/phone");
+  }));
+});
+`;
+
+export function phoneServiceWorker(): Response {
+  return new Response(SERVICE_WORKER, {
+    headers: { "content-type": "text/javascript; charset=utf-8", "cache-control": "no-cache", "service-worker-allowed": "/", "x-content-type-options": "nosniff" },
   });
 }
