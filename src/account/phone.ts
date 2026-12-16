@@ -11,6 +11,7 @@
  *
  * Everything is end-to-end encrypted (phoneCrypto.ts).
  */
+import { pcIntent, unlockNow, savePassword, forgetPassword, MASK } from "./pcUnlock";
 import { LiveVideo } from "./liveVideo";
 import { create } from "zustand";
 import { load, type Store } from "@tauri-apps/plugin-store";
@@ -299,13 +300,45 @@ class PhoneLink {
       }
       return;
     }
+    if (m.type === "unlock") {
+      // Straight away, not behind whatever BEV is busy with.
+      void this.unlock(m.id, "Unlock my PC", "");
+      return;
+    }
+    if (m.type === "pc_password") {
+      void this.password(m.id, m.value);
+      return;
+    }
     if (m.type === "later") {
       const when = new Date(m.t).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
       useAssistant.getState().pushMessage({ role: "tool", content: `Your phone asked for this at ${when}, while the PC was off. Doing it now.`, toolName: "phone_later", ok: true });
       void notify("BEV", `Doing what you asked from your phone at ${when}.`).catch(() => {});
     }
     // One request at a time, in order.
-    this.queue = this.queue.then(() => this.ask(m.id, m.text, m.files ?? [])).catch(() => {});
+    this.queue = this.queue.then(() => this.ask(m.id, m.text, m.files ?? [], m.type === "later")).catch(() => {});
+  }
+
+  /** Unlock the PC (never through the AI), then do whatever came after "and …". */
+  private async unlock(id: string, shown: string, then: string, later = false) {
+    const a = useAssistant.getState();
+    a.pushMessage({ id, role: "user", content: shown, source: "phone" });
+    if (later) {
+      const reply = "I didn't unlock the PC: you asked while it was off, and unlocking it later, when you might not expect it, isn't safe. Ask again now if you still want it unlocked.";
+      a.pushMessage({ role: "assistant", content: reply });
+      return;
+    }
+    const r = await unlockNow();
+    a.pushMessage({ role: "assistant", content: r.reply, ...(r.ok ? {} : { ok: false }) });
+    void this.notifyPhone("reply", "BEV", r.reply);
+    if (r.ok && then) this.queue = this.queue.then(() => this.ask(`${id}-then`, then)).catch(() => {});
+  }
+
+  /** Save or forget the PC password. The chat only ever shows dots. */
+  private async password(id: string, value: string | undefined) {
+    const a = useAssistant.getState();
+    a.pushMessage({ id, role: "user", content: value === undefined ? "Forget my PC password" : `My PC password is ${MASK}`, source: "phone" });
+    const r = value === undefined ? await forgetPassword() : await savePassword(value);
+    a.pushMessage({ role: "assistant", content: r.reply, ...(r.ok ? {} : { ok: false }) });
   }
 
   private orchestrator(): Orchestrator {
@@ -341,8 +374,13 @@ class PhoneLink {
     return this.orch;
   }
 
-  private async ask(id: string, typed: string, files: PhoneFile[] = []) {
+  private async ask(id: string, typed: string, files: PhoneFile[] = [], later = false) {
     const a = useAssistant.getState();
+    // "Unlock my PC" and "my PC password is …" are handled here, never by the AI.
+    const intent = files.length ? null : pcIntent(typed);
+    if (intent?.kind === "unlock") return this.unlock(id, typed, intent.then, later);
+    if (intent?.kind === "password") return this.password(id, intent.value);
+    if (intent?.kind === "forget") return this.password(id, undefined);
     // Pictures and files from the phone: pictures go to the AI, other files are saved on the PC.
     const atts: Attachment[] = [];
     const problems: string[] = [];

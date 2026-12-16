@@ -42,6 +42,7 @@ mod startup;
 mod sysmon;
 mod system;
 mod tray;
+mod unlock;
 mod windows_mgmt;
 
 use tauri::Manager;
@@ -64,6 +65,12 @@ pub(crate) fn show_main(app: &tauri::AppHandle) {
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
+/// The phone-unlock helper's own modes (service, agent, setup). Returns their
+/// exit code, or None to start BEV normally.
+pub fn unlock_entry() -> Option<i32> {
+    unlock::entry_point()
+}
+
 pub fn run() {
     // Before anything opens BEV's folders: carry them over from the old name.
     migrate::run();
@@ -237,6 +244,13 @@ pub fn run() {
             db::activity_clear,
             // System actions
             system::lock_pc,
+            unlock::pc_password_set,
+            unlock::pc_password_has,
+            unlock::pc_password_forget,
+            unlock::unlock_helper_status,
+            unlock::unlock_helper_install,
+            unlock::unlock_helper_remove,
+            unlock::unlock_pc,
             system::power_action,
             system::take_screenshot,
             screen::capture_screen,

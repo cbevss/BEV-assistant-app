@@ -7,6 +7,7 @@ import { useAssistant } from "@/state/assistant";
 import { useSettings } from "@/state/settings";
 import { Orchestrator } from "@/ai/orchestrator";
 import { makeAssistantProvider } from "@/ai/factory";
+import { pcIntent, maskedText, localIntentReply } from "@/account/pcUnlock";
 
 let chatOrch: Orchestrator | null = null;
 let abort: AbortController | null = null;
@@ -52,6 +53,14 @@ export async function sendChat(text: string, attachments: readonly Attachment[] 
   const t = messageWithAttachments(typed, attachments);
   const images = attachments.flatMap((x) => (x.image ? [x.image] : []));
   const a = useAssistant.getState();
+  // "My PC password is …" is saved by BEV, never sent to the AI or shown.
+  const intent = attachments.length ? null : pcIntent(typed);
+  if (intent) {
+    a.pushMessage({ role: "user", content: maskedText(intent, typed) });
+    const r = await localIntentReply(intent);
+    a.pushMessage({ role: "assistant", content: r.reply, ...(r.ok ? {} : { ok: false }) });
+    return;
+  }
   a.pushMessage({
     role: "user",
     content: typed,

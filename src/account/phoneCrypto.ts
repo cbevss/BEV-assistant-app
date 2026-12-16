@@ -72,11 +72,17 @@ export type FromPhone =
   /** A chat the phone had with BEV Cloud while the PC was off, for the record. */
   | { type: "cloud_log"; id: string; t: number; items: CloudLogItem[] }
   | { type: "approve"; id: string; t: number; re: string; allow: boolean }
-  | { type: "screen"; id: string; t: number };
+  | { type: "screen"; id: string; t: number }
+  /** The Unlock PC button, or "unlock my PC" caught on the phone. */
+  | { type: "unlock"; id: string; t: number }
+  /** Save (value) or forget (no value) the PC password. Typed on the phone, never shown in the chat. */
+  | { type: "pc_password"; id: string; t: number; value?: string };
 
 const MAX_AGE = 10 * 60_000;
 /** Requests and cloud chats from while the PC was off wait up to a day (the relay keeps messages that long). */
 export const LATER_MAX_AGE = 24 * 3600_000;
+/** An unlock request older than this is dropped. */
+export const UNLOCK_MAX_AGE = 2 * 60_000;
 
 /**
  * Pure: is this a well-formed, fresh message we haven't handled? Old or
@@ -105,5 +111,12 @@ export function acceptFromPhone(p: unknown, now: number, seen: ReadonlySet<strin
   }
   if (m.type === "approve" && typeof m.re === "string" && typeof m.allow === "boolean") return { type: "approve", id: m.id, t: m.t, re: m.re, allow: m.allow };
   if (m.type === "screen") return { type: "screen", id: m.id, t: m.t };
+  // An unlock is only good for a couple of minutes: a delayed one could open the PC when you're not expecting it.
+  if (m.type === "unlock") return now - m.t <= UNLOCK_MAX_AGE ? { type: "unlock", id: m.id, t: m.t } : null;
+  if (m.type === "pc_password") {
+    if (m.value === undefined) return { type: "pc_password", id: m.id, t: m.t };
+    if (typeof m.value === "string" && m.value.length > 0 && [...m.value].length <= 256 && !/[\u0000-\u001f\u007f]/.test(m.value)) return { type: "pc_password", id: m.id, t: m.t, value: m.value };
+    return null;
+  }
   return null;
 }

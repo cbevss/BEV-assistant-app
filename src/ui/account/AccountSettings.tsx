@@ -9,6 +9,8 @@ import { usePhone } from "@/account/phone";
 import { useCloudLink } from "@/account/cloudLink";
 import { ACCOUNTS_URL } from "@/account/config";
 import { ConfirmDialog } from "../components/ConfirmDialog";
+import { native } from "@/lib/native";
+import { savePassword, forgetPassword } from "@/account/pcUnlock";
 
 const ago = (t: number | null) => {
   if (!t) return "never";
@@ -69,12 +71,91 @@ function PhoneControl() {
           <Notice tone="danger">Answering from the cloud: {cloud.error}</Notice>
         </div>
       )}
+      {on && <PhoneUnlock />}
       {on && phone.error && (
         <div className="px-4 py-3">
           <Notice tone="danger">{phone.error}</Notice>
         </div>
       )}
     </Section>
+  );
+}
+
+/** Unlocking this PC from the phone: the helper (one admin prompt) and the saved password. */
+function PhoneUnlock() {
+  const [helper, setHelper] = useState<{ supported: boolean; installed: boolean; running: boolean } | null>(null);
+  const [hasPw, setHasPw] = useState(false);
+  const [pw, setPw] = useState("");
+  const [busy, setBusy] = useState<"helper" | "pw" | null>(null);
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const refresh = () => {
+    void native.unlockHelperStatus().then(setHelper).catch(() => setHelper(null));
+    void native.pcPasswordHas().then(setHasPw).catch(() => setHasPw(false));
+  };
+  useEffect(refresh, []);
+  if (!helper?.supported) return null;
+  const on = helper.installed;
+  const toggle = async (v: boolean) => {
+    setBusy("helper");
+    setMsg(null);
+    try {
+      await (v ? native.unlockHelperInstall() : native.unlockHelperRemove());
+      setMsg({ ok: true, text: v ? "Done. Your phone can unlock this PC now." : "Removed. Your phone can't unlock this PC any more." });
+    } catch (e) {
+      setMsg({ ok: false, text: e instanceof Error ? e.message : String(e) });
+    } finally {
+      setBusy(null);
+      refresh();
+    }
+  };
+  const save = async () => {
+    setBusy("pw");
+    setMsg(null);
+    const r = pw ? await savePassword(pw) : await forgetPassword();
+    setPw("");
+    setMsg({ ok: r.ok, text: r.reply });
+    setBusy(null);
+    refresh();
+  };
+  return (
+    <>
+      <Field
+        label="Unlock from my phone"
+        hint={
+          on && !helper.running
+            ? "The unlock helper is set up but isn't running. Turn this off and on again to restart it."
+            : "Lets BEV type your PC password on the lock screen when you ask from your phone (\u201cunlock my PC\u201d, or the Unlock PC button). Windows only lets a helper running as the system account do that, so turning this on asks for admin once. BEV only uses it when you ask from your phone."
+        }
+      >
+        <Toggle label="Unlock from my phone" checked={on} disabled={busy === "helper"} onChange={(v) => void toggle(v)} />
+      </Field>
+      <Field
+        label="PC password or PIN"
+        hint={
+          hasPw
+            ? "Saved in Windows Credential Manager. BEV never shows it, sends it to the AI, or puts it in the chat. Type a new one to replace it, or leave it empty and press Forget."
+            : "What you type on the lock screen. Kept in Windows Credential Manager on this PC only. You can also tell BEV from your phone: \u201cmy PC password is \u2026\u201d."
+        }
+      >
+        <form
+          className="flex gap-2"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void save();
+          }}
+        >
+          <TextInput type="password" aria-label="PC password or PIN" placeholder={hasPw ? "Saved" : "Password or PIN"} autoComplete="off" className="w-48" value={pw} onChange={(e) => setPw(e.target.value)} />
+          <Button type="submit" loading={busy === "pw"} disabled={!pw && !hasPw}>
+            {pw || !hasPw ? "Save" : "Forget"}
+          </Button>
+        </form>
+      </Field>
+      {msg && (
+        <div className="px-4 py-3">
+          <Notice tone={msg.ok ? "ok" : "danger"}>{msg.text}</Notice>
+        </div>
+      )}
+    </>
   );
 }
 
