@@ -35,6 +35,8 @@ const LIVE_BYTES = 260_000;
 const LIVE_QUALITY = 0.55;
 const LIVE_GAP_MS = 600;
 const IDLE_MS = 8000;
+/** A round of check-ins that hasn't finished in this long is stuck (requests give up after 20 seconds). */
+const TICK_STUCK_MS = 45_000;
 /** Longest one live-screen step (capture, shrink, upload) may take, and when a silent loop counts as stuck. */
 const LIVE_STEP_MS = 10_000;
 const LIVE_STUCK_MS = 35_000;
@@ -119,11 +121,19 @@ class PhoneLink {
     usePhone.setState({ running: true, error: null });
     setPhoneNotifier((kind, title, body) => void this.notifyPhone(kind, title, body));
     void this.tick();
+    // The check-ins are what tell the phone this PC is on. If one ever gets stuck, start a fresh round.
+    this.watchdog = setInterval(() => {
+      if (!this.stopped && Date.now() - this.tickBeat > TICK_STUCK_MS) {
+        if (this.timer) clearTimeout(this.timer);
+        void this.tick();
+      }
+    }, 15_000);
   }
 
   stop() {
     this.stopped = true;
     if (this.timer) clearTimeout(this.timer);
+    if (this.watchdog) clearInterval(this.watchdog);
     if (this.flushTimer) clearTimeout(this.flushTimer);
     this.unsub?.();
     setPhoneNotifier(null);
@@ -152,8 +162,15 @@ class PhoneLink {
     await api.phoneSend(t, "to_phone", e.iv, e.ct);
   }
 
+  private watchdog: ReturnType<typeof setInterval> | null = null;
+  /** When the current round of check-ins started, and which round it is (a stuck round is left to finish on its own). */
+  private tickBeat = Date.now();
+  private tickRun = 0;
+
   private async tick() {
     if (this.stopped) return;
+    const run = ++this.tickRun;
+    this.tickBeat = Date.now();
     try {
       const t = await this.token();
       if (t && this.key) {
@@ -179,6 +196,7 @@ class PhoneLink {
     } catch (e) {
       usePhone.setState({ error: e instanceof Error ? e.message : String(e) });
     }
+    if (run !== this.tickRun) return;      // the watchdog already started a newer round
     const busy = Date.now() - this.lastActivity < ACTIVE_FOR || this.liveUntil > Date.now();
     if (!this.stopped) this.timer = setTimeout(() => void this.tick(), busy ? ACTIVE_MS : IDLE_MS);
   }
