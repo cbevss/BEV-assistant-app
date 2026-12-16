@@ -15,6 +15,10 @@ concurrency:
   group: bev-accounts-${{ github.ref }}
   cancel-in-progress: false
 
+# Jobs get a read-only token unless they ask for more.
+permissions:
+  contents: read
+
 jobs:
   test:
     runs-on: ubuntu-latest

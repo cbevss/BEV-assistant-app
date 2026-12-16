@@ -189,6 +189,13 @@ export default {
     const url = new URL(req.url);
     const store = new Store(env.DB);
 
+    // The Telegram and phone secrets are derived from ADMIN_KEY. Without a real key they would be
+    // guessable, so refuse everything that relies on them until one is set.
+    const configured = typeof env.ADMIN_KEY === "string" && env.ADMIN_KEY.length >= 24;
+    if (!configured && (url.pathname === "/tg" || url.pathname.startsWith("/phone/tool/"))) {
+      return new Response("not configured", { status: 503 });
+    }
+
     if (url.pathname === "/tg" && req.method === "POST") {
       if (!(await safeEqual(req.headers.get("X-Telegram-Bot-Api-Secret-Token"), await webhookSecret(env)))) {
         return new Response("forbidden", { status: 403 });

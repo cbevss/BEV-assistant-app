@@ -14,6 +14,10 @@ concurrency:
   group: bev-cloud-${{ github.ref }}
   cancel-in-progress: false
 
+# Jobs get a read-only token unless they ask for more.
+permissions:
+  contents: read
+
 jobs:
   test:
     runs-on: ubuntu-latest
@@ -76,6 +80,17 @@ jobs:
           [ -n "$id" ] || { echo "::error::Couldn't find or create the bev-cloud D1 database."; exit 1; }
           sed -i "s/__D1_DATABASE_ID__/$id/" wrangler.toml
           npx wrangler d1 execute bev-cloud --remote --file schema.sql --yes
+
+      - name: Check secrets
+        if: steps.cfg.outputs.skip != 'true'
+        env:
+          ADMIN_KEY: ${{ secrets.BEV_ADMIN_KEY }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          AI_API_KEY: ${{ secrets.AI_API_KEY }}
+        run: |
+          # Checked before deploying, so the worker never goes live without its admin key.
+          [ -n "$ADMIN_KEY" ] && [ -n "$TELEGRAM_BOT_TOKEN" ] && [ -n "$AI_API_KEY" ] || { echo "::error::Missing required secrets: BEV_ADMIN_KEY, TELEGRAM_BOT_TOKEN and AI_API_KEY must all be set."; exit 1; }
+          [ "${#ADMIN_KEY}" -ge 24 ] || { echo "::error::BEV_ADMIN_KEY must be at least 24 characters."; exit 1; }
 
       - name: Deploy
         id: deploy

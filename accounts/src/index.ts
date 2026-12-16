@@ -58,6 +58,9 @@ export const LIMITS = {
   itemBytes: 96 * 1024,
   vaultBytes: 8 * 1024,
   userBytes: 50 * 1024 * 1024,
+  /** Rows per account, deleted markers included, and the longest iv an item may carry. */
+  userItems: 50_000,
+  ivChars: 64,
   sessionsPerUser: 20,
   /** Phone control */
   phoneMessage: 24 * 1024,
@@ -337,7 +340,11 @@ async function push(req: Request, env: Env, user: User): Promise<Response> {
     if (!KINDS.has(it.kind)) return fail(400, `unknown kind "${String(it.kind)}"`);
     if (!it.deleted && (typeof it.iv !== "string" || typeof it.ct !== "string" || !it.iv || !it.ct)) return fail(400, "item missing ciphertext");
     if ((it.ct?.length ?? 0) > LIMITS.itemBytes) return fail(413, "an item is too large");
+    // The iv is a short nonce. Unbounded, it would be free storage outside the quota.
+    if (!it.deleted && it.iv!.length > LIMITS.ivChars) return fail(400, "bad item iv");
   }
+  const rows = await env.DB.prepare("SELECT COUNT(*) AS n FROM items WHERE user_id = ?").bind(user.id).first<{ n: number }>();
+  if ((rows?.n ?? 0) + items.length > LIMITS.userItems) return fail(413, "your BEV storage is full");
   const used = await env.DB.prepare("SELECT COALESCE(SUM(LENGTH(ct)), 0) AS n FROM items WHERE user_id = ?").bind(user.id).first<{ n: number }>();
   const adding = items.reduce((n, it) => n + (it.deleted ? 0 : (it.ct?.length ?? 0)), 0);
   if ((used?.n ?? 0) + adding > LIMITS.userBytes) return fail(413, "your BEV storage is full");
