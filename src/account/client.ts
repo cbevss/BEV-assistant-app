@@ -32,6 +32,9 @@ export class AccountError extends Error {
 
 const base = () => ACCOUNTS_URL.replace(/\/+$/, "");
 
+/** How long a request to the BEV account service may take before it gives up. */
+export const CALL_TIMEOUT_MS = 20_000;
+
 async function call<T>(path: string, token: string | null, init: { method?: string; body?: unknown } = {}): Promise<T> {
   let res: Response;
   try {
@@ -39,11 +42,19 @@ async function call<T>(path: string, token: string | null, init: { method?: stri
       method: init.method ?? "GET",
       headers: { "content-type": "application/json", ...(token ? { authorization: `Bearer ${token}` } : {}) },
       body: init.body === undefined ? undefined : JSON.stringify(init.body),
+      // A request that never answers would otherwise hold up whatever waits for it (like the phone link's check-ins,
+      // which are what tell the phone the PC is on), so each one gives up after a while.
+      signal: AbortSignal.timeout(CALL_TIMEOUT_MS),
     });
   } catch {
     throw new AccountError("can't reach the BEV account service (offline?)", 0);
   }
-  const text = await res.text();
+  let text: string;
+  try {
+    text = await res.text();
+  } catch {
+    throw new AccountError("the BEV account service took too long to answer", 0);
+  }
   let data: unknown = null;
   try {
     data = text ? JSON.parse(text) : null;

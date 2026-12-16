@@ -781,7 +781,7 @@ function pollFrame(){
   var got=false;
   api("/phone/frame?after="+live.seq).then(function(f){
     if(f.ct){got=true;live.seq=f.seq;return openFrame(f).then(function(p){if(p&&p.type==="frame"&&p.data){live.img.src="data:image/jpeg;base64,"+p.data;live.lastAt=Date.now();live.msg.textContent="";rtc.label=String(p.label||"Your screen");showState();}},function(){});}
-    if(!live.lastAt){var on=f.pc_last_seen&&f.now-f.pc_last_seen<30000;live.waitSince=live.waitSince||Date.now();
+    if(!live.lastAt){var on=f.pc_last_seen&&f.now-f.pc_last_seen<45000;live.waitSince=live.waitSince||Date.now();
       live.msg.textContent=!on?"Your PC isn't connected. Is BEV open with Phone control on?":Date.now()-live.waitSince>20000?"Still no picture. Check the chat below for a message from your PC, or stop and start the live screen.":"Waiting for the first picture…";}
   }).catch(function(){}).then(function(){
     if(live.lastAt&&Date.now()-live.lastAt>8000)live.state.textContent="Paused (no new picture)";
@@ -909,7 +909,7 @@ function ago(t){var s=Math.round((Date.now()-t)/1000);if(s<60)return "just now";
 function clock(t){return new Date(t).toLocaleTimeString([], {hour:"2-digit",minute:"2-digit"});}
 var pcOn=false,cloudOn=false;
 function cloudActive(){return !pcOn&&cloudOn&&prefs.cloudMode==="cloud";}
-function checkStatus(){api("/phone/status").then(function(s){pcSeen=s.pc_last_seen;var on=!!(pcSeen&&s.now-pcSeen<30000);var was=cloudActive();pcOn=on;cloudOn=!!s.cloud;
+function checkStatus(){api("/phone/status").then(function(s){pcSeen=s.pc_last_seen;var on=!!(pcSeen&&s.now-pcSeen<45000);var was=cloudActive();pcOn=on;cloudOn=!!s.cloud;
   statusDot.className="dot"+(on?" on":cloudActive()?" cloud":"");if(headMark)headMark.classList.toggle("spin",on);
   statusText.textContent=on?"Your PC is online":cloudActive()?"PC off \u00b7 answering from the cloud":pcSeen?"PC last seen "+ago(Date.now()-(s.now-pcSeen)):"PC not connected yet";
   statusText.title=on||cloudActive()?"":"Open BEV on your PC and turn on Phone control.";
