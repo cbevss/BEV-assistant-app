@@ -147,6 +147,8 @@ export interface Settings {
   autoGamingMode: boolean;
   /** Take requests from the phone page (needs a signed-in account). */
   phoneControl: boolean;
+  /** While the PC is off, let BEV Cloud answer the phone page (needs BEV Cloud). */
+  phoneCloud: boolean;
   /** Tell the user once a day when gaming passes this many minutes (null: off). */
   playLimitMinutes: number | null;
   /** Count time per app (local only). */
@@ -236,6 +238,7 @@ export const defaultSettings: Settings = {
   gamingQuietMode: false,
   autoGamingMode: true,
   phoneControl: false,
+  phoneCloud: true,
   playLimitMinutes: null,
   screenTime: true,
   homePlace: "",

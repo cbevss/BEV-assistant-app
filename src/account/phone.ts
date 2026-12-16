@@ -11,6 +11,7 @@
  *
  * Everything is end-to-end encrypted (phoneCrypto.ts).
  */
+import { pcIntent, unlockNow, savePassword, forgetPassword, MASK } from "./pcUnlock";
 import { LiveVideo } from "./liveVideo";
 import { create } from "zustand";
 import { load, type Store } from "@tauri-apps/plugin-store";
@@ -24,6 +25,7 @@ import { makeAssistantProvider } from "@/ai/factory";
 import { useAccount, accountSecrets } from "./account";
 import { fromBase64, messageWithAttachments, type Attachment } from "@/lib/attachments";
 import { api } from "./client";
+import { setPhoneNotifier, phoneText, type PhoneNotifyKind } from "@/lib/phoneNotify";
 import { type PhoneFile, acceptFromPhone, openPhone, phoneKey, sealPhone, type FromPhone } from "./phoneCrypto";
 
 const ACTIVE_MS = 2500;
@@ -33,6 +35,8 @@ const LIVE_BYTES = 260_000;
 const LIVE_QUALITY = 0.55;
 const LIVE_GAP_MS = 600;
 const IDLE_MS = 8000;
+/** A round of check-ins that hasn't finished in this long is stuck (requests give up after 20 seconds). */
+const TICK_STUCK_MS = 45_000;
 /** Longest one live-screen step (capture, shrink, upload) may take, and when a silent loop counts as stuck. */
 const LIVE_STEP_MS = 10_000;
 const LIVE_STUCK_MS = 35_000;
@@ -115,14 +119,24 @@ class PhoneLink {
       if (a.messages !== prev.messages) this.scheduleFlush();
     });
     usePhone.setState({ running: true, error: null });
+    setPhoneNotifier((kind, title, body) => void this.notifyPhone(kind, title, body));
     void this.tick();
+    // The check-ins are what tell the phone this PC is on. If one ever gets stuck, start a fresh round.
+    this.watchdog = setInterval(() => {
+      if (!this.stopped && Date.now() - this.tickBeat > TICK_STUCK_MS) {
+        if (this.timer) clearTimeout(this.timer);
+        void this.tick();
+      }
+    }, 15_000);
   }
 
   stop() {
     this.stopped = true;
     if (this.timer) clearTimeout(this.timer);
+    if (this.watchdog) clearInterval(this.watchdog);
     if (this.flushTimer) clearTimeout(this.flushTimer);
     this.unsub?.();
+    setPhoneNotifier(null);
     for (const r of this.approvals.values()) r(false);
     this.approvals.clear();
     usePhone.setState({ running: false });
@@ -132,6 +146,15 @@ class PhoneLink {
     return (await accountSecrets())?.token ?? null;
   }
 
+  /** Buzz the phone. The text is sealed for the phone; the BEV service only passes it on. Not in privacy mode. */
+  private async notifyPhone(kind: PhoneNotifyKind, title: string, body: string) {
+    if (this.stopped || useAssistant.getState().privacyMode) return;
+    const t = await this.token();
+    if (!t || !this.key) return;
+    const e = await sealPhone(this.key, "notify", this.userId, { ...phoneText(title, body), t: Date.now() });
+    await api.phoneNotify(t, kind, e.iv, e.ct).catch(() => {});
+  }
+
   private async send(payload: Record<string, unknown>) {
     const t = await this.token();
     if (!t || !this.key) return;
@@ -139,8 +162,15 @@ class PhoneLink {
     await api.phoneSend(t, "to_phone", e.iv, e.ct);
   }
 
+  private watchdog: ReturnType<typeof setInterval> | null = null;
+  /** When the current round of check-ins started, and which round it is (a stuck round is left to finish on its own). */
+  private tickBeat = Date.now();
+  private tickRun = 0;
+
   private async tick() {
     if (this.stopped) return;
+    const run = ++this.tickRun;
+    this.tickBeat = Date.now();
     try {
       const t = await this.token();
       if (t && this.key) {
@@ -166,6 +196,7 @@ class PhoneLink {
     } catch (e) {
       usePhone.setState({ error: e instanceof Error ? e.message : String(e) });
     }
+    if (run !== this.tickRun) return;      // the watchdog already started a newer round
     const busy = Date.now() - this.lastActivity < ACTIVE_FOR || this.liveUntil > Date.now();
     if (!this.stopped) this.timer = setTimeout(() => void this.tick(), busy ? ACTIVE_MS : IDLE_MS);
   }
@@ -276,8 +307,56 @@ class PhoneLink {
       void this.sendScreen().catch((e) => this.send({ type: "feed", items: [{ id: `${m.id}-r`, role: "tool", label: "Couldn't take a screenshot", text: String(e instanceof Error ? e.message : e), ok: false, at: Date.now() }] }));
       return;
     }
+    if (m.type === "cloud_log") {
+      // What cloud BEV said while the PC was off goes in the chat here too (same ids, so the phone doesn't show it twice).
+      const a = useAssistant.getState();
+      const have = new Set(a.messages.map((x) => x.id));
+      for (const it of m.items) {
+        if (have.has(it.id)) continue;
+        if (it.role === "tool") a.pushMessage({ id: it.id, role: "tool", content: `${it.label ?? "Cloud"}: ${it.text}`, toolName: "cloud_pass", ok: true, source: "cloud" });
+        else a.pushMessage({ id: it.id, role: it.role, content: it.text, source: "cloud" });
+      }
+      return;
+    }
+    if (m.type === "unlock") {
+      // Straight away, not behind whatever BEV is busy with.
+      void this.unlock(m.id, "Unlock my PC", "");
+      return;
+    }
+    if (m.type === "pc_password") {
+      void this.password(m.id, m.value);
+      return;
+    }
+    if (m.type === "later") {
+      const when = new Date(m.t).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+      useAssistant.getState().pushMessage({ role: "tool", content: `Your phone asked for this at ${when}, while the PC was off. Doing it now.`, toolName: "phone_later", ok: true });
+      void notify("BEV", `Doing what you asked from your phone at ${when}.`).catch(() => {});
+    }
     // One request at a time, in order.
-    this.queue = this.queue.then(() => this.ask(m.id, m.text, m.files ?? [])).catch(() => {});
+    this.queue = this.queue.then(() => this.ask(m.id, m.text, m.files ?? [], m.type === "later")).catch(() => {});
+  }
+
+  /** Unlock the PC (never through the AI), then do whatever came after "and …". */
+  private async unlock(id: string, shown: string, then: string, later = false) {
+    const a = useAssistant.getState();
+    a.pushMessage({ id, role: "user", content: shown, source: "phone" });
+    if (later) {
+      const reply = "I didn't unlock the PC: you asked while it was off, and unlocking it later, when you might not expect it, isn't safe. Ask again now if you still want it unlocked.";
+      a.pushMessage({ role: "assistant", content: reply });
+      return;
+    }
+    const r = await unlockNow();
+    a.pushMessage({ role: "assistant", content: r.reply, ...(r.ok ? {} : { ok: false }) });
+    void this.notifyPhone("reply", "BEV", r.reply);
+    if (r.ok && then) this.queue = this.queue.then(() => this.ask(`${id}-then`, then)).catch(() => {});
+  }
+
+  /** Save or forget the PC password. The chat only ever shows dots. */
+  private async password(id: string, value: string | undefined) {
+    const a = useAssistant.getState();
+    a.pushMessage({ id, role: "user", content: value === undefined ? "Forget my PC password" : `My PC password is ${MASK}`, source: "phone" });
+    const r = value === undefined ? await forgetPassword() : await savePassword(value);
+    a.pushMessage({ role: "assistant", content: r.reply, ...(r.ok ? {} : { ok: false }) });
   }
 
   private orchestrator(): Orchestrator {
@@ -313,8 +392,13 @@ class PhoneLink {
     return this.orch;
   }
 
-  private async ask(id: string, typed: string, files: PhoneFile[] = []) {
+  private async ask(id: string, typed: string, files: PhoneFile[] = [], later = false) {
     const a = useAssistant.getState();
+    // "Unlock my PC" and "my PC password is …" are handled here, never by the AI.
+    const intent = files.length ? null : pcIntent(typed);
+    if (intent?.kind === "unlock") return this.unlock(id, typed, intent.then, later);
+    if (intent?.kind === "password") return this.password(id, intent.value);
+    if (intent?.kind === "forget") return this.password(id, undefined);
     // Pictures and files from the phone: pictures go to the AI, other files are saved on the PC.
     const atts: Attachment[] = [];
     const problems: string[] = [];
@@ -343,6 +427,7 @@ class PhoneLink {
       // Streamed replies are already in the chat; otherwise add it now.
       const streamedReply = useAssistant.getState().messages.some((m) => !before.has(m.id) && m.role === "assistant");
       if (reply && !streamedReply) a.pushMessage({ role: "assistant", content: reply });
+      if (reply) void this.notifyPhone("reply", "BEV", reply);
     } catch (e) {
       a.pushMessage({ role: "assistant", content: `Something went wrong: ${e instanceof Error ? e.message : String(e)}`, ok: false });
     }
@@ -353,6 +438,7 @@ class PhoneLink {
     const id = crypto.randomUUID().replace(/-/g, "");
     const expires = Date.now() + APPROVAL_MS;
     await this.send({ type: "approval", id, text: description, expires });
+    void this.notifyPhone("approval", "BEV needs your OK", description);
     const allow = await new Promise<boolean | null>((resolve) => {
       const timer = setTimeout(() => {
         this.approvals.delete(id);

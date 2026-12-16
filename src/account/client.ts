@@ -32,6 +32,9 @@ export class AccountError extends Error {
 
 const base = () => ACCOUNTS_URL.replace(/\/+$/, "");
 
+/** How long a request to the BEV account service may take before it gives up. */
+export const CALL_TIMEOUT_MS = 20_000;
+
 async function call<T>(path: string, token: string | null, init: { method?: string; body?: unknown } = {}): Promise<T> {
   let res: Response;
   try {
@@ -39,11 +42,19 @@ async function call<T>(path: string, token: string | null, init: { method?: stri
       method: init.method ?? "GET",
       headers: { "content-type": "application/json", ...(token ? { authorization: `Bearer ${token}` } : {}) },
       body: init.body === undefined ? undefined : JSON.stringify(init.body),
+      // A request that never answers would otherwise hold up whatever waits for it (like the phone link's check-ins,
+      // which are what tell the phone the PC is on), so each one gives up after a while.
+      signal: AbortSignal.timeout(CALL_TIMEOUT_MS),
     });
   } catch {
     throw new AccountError("can't reach the BEV account service (offline?)", 0);
   }
-  const text = await res.text();
+  let text: string;
+  try {
+    text = await res.text();
+  } catch {
+    throw new AccountError("the BEV account service took too long to answer", 0);
+  }
   let data: unknown = null;
   try {
     data = text ? JSON.parse(text) : null;
@@ -101,5 +112,10 @@ export const api = {
   /** Live video set-up messages (sealed) between the PC and the phone. */
   phoneRtcSend: (t: string, to: "pc" | "phone", iv: string, ct: string) => call<{ ok: boolean }>("/phone/rtc", t, { method: "POST", body: { to, iv, ct } }),
   phoneRtcInbox: (t: string, after: number) => call<{ messages: Array<{ id: number; iv: string; ct: string }>; latest: number }>(`/phone/rtc?for=pc&after=${after}`, t),
+  /** PC-off mode: link the phone page to this user's BEV Cloud (or unlink). */
+  cloudLink: (t: string, url: string, key: string) => call<{ ok: boolean }>("/phone/cloud-link", t, { method: "PUT", body: { url, key } }),
+  cloudUnlink: (t: string) => call<{ ok: boolean }>("/phone/cloud-link", t, { method: "DELETE" }),
+  /** Push notification to the phone; text sealed with the phone key. */
+  phoneNotify: (t: string, kind: "approval" | "reply" | "alert", iv: string, ct: string) => call<{ ok: boolean; sent: number }>("/phone/notify", t, { method: "POST", body: { kind, iv, ct } }),
   phoneIce: (t: string) => call<{ iceServers: RTCIceServer[]; relay: boolean }>("/phone/ice", t),
 };

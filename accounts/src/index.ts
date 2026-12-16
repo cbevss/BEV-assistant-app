@@ -16,6 +16,9 @@
  *   GET    /export                   everything we hold, as JSON
  *   DELETE /account                  erase the account and all its data
  *
+ * Passkeys (Face ID, fingerprint, security key): see passkeys.ts. An account is
+ * created with Discord; after that each device can add passkeys and sign in with them.
+ *
  * Phone control (the phone page signs in the same way, redirecting to /phone):
  *   GET  /phone                       the phone page
  *   POST /phone/messages  { dir, iv, ct }        relay one encrypted message (big ones: screenshots, attachments)
@@ -29,7 +32,10 @@
  * service never sees the key, so it can't read them.
  */
 
-import { phonePage, phoneAsset } from "./phone";
+import { phonePage, phoneAsset, phoneServiceWorker } from "./phone";
+import { passkeyApi, passkeySignIn } from "./passkeys";
+import { cloudApi, hasCloud } from "./cloudlink";
+import { markPhoneOpen, pushApi } from "./push";
 
 export interface Env {
   DB: D1Database;
@@ -117,7 +123,7 @@ function cors(req: Request, env: Env): Record<string, string> {
   return {
     "access-control-allow-origin": origin,
     "access-control-allow-headers": "authorization, content-type",
-    "access-control-allow-methods": "GET, POST, PUT, DELETE, OPTIONS",
+    "access-control-allow-methods": "GET, POST, PUT, PATCH, DELETE, OPTIONS",
     "access-control-max-age": "600",
     vary: "origin",
   };
@@ -288,21 +294,26 @@ async function issueToken(req: Request, env: Env): Promise<Response> {
   if (!row || Date.now() - row.created_at > CODE_TTL) return fail(400, "that sign-in code has expired; sign in again");
   if ((await sha256(b.verifier)) !== row.challenge) return fail(400, "sign-in check failed; sign in again");
 
+  return json(await newSession(env, row.user_id, b.device));
+}
+
+/** A new signed-in device for this user (Discord or passkey sign-in). */
+async function newSession(env: Env, userId: string, deviceName?: string): Promise<{ token: string; user: ReturnType<typeof publicUser> | null }> {
   // Keep the device list tidy: drop the oldest beyond the cap.
   await env.DB.prepare(
     `DELETE FROM sessions WHERE user_id = ?1 AND token_hash NOT IN
        (SELECT token_hash FROM sessions WHERE user_id = ?1 ORDER BY last_used DESC LIMIT ?2)`
   )
-    .bind(row.user_id, LIMITS.sessionsPerUser - 1)
+    .bind(userId, LIMITS.sessionsPerUser - 1)
     .run();
   const token = randomToken(32);
   const now = Date.now();
-  const device = (b.device ?? "BEV").replace(/[^\p{L}\p{N} ._()'-]/gu, "").slice(0, 60) || "BEV";
+  const device = (deviceName ?? "BEV").replace(/[^\p{L}\p{N} ._()'-]/gu, "").slice(0, 60) || "BEV";
   await env.DB.prepare("INSERT INTO sessions (token_hash, user_id, device, created_at, last_used, expires_at) VALUES (?, ?, ?, ?, ?, ?)")
-    .bind(await sha256(token), row.user_id, device, now, now, now + SESSION_DAYS * DAY)
+    .bind(await sha256(token), userId, device, now, now, now + SESSION_DAYS * DAY)
     .run();
-  const user = await env.DB.prepare("SELECT * FROM users WHERE id = ?").bind(row.user_id).first<User>();
-  return json({ token, user: user ? publicUser(user) : null });
+  const user = await env.DB.prepare("SELECT * FROM users WHERE id = ?").bind(userId).first<User>();
+  return { token, user: user ? publicUser(user) : null };
 }
 
 // ---------------------------------------------------------------------------
@@ -376,8 +387,9 @@ async function handle(req: Request, env: Env, fetcher: typeof fetch): Promise<Re
 
   if (req.method === "GET" && path === "/") return json({ service: "bev-accounts", ok: true }, 200, c);
   if (req.method === "GET" && path === "/phone") return phonePage();
+  if (req.method === "GET" && path === "/phone-sw.js") return phoneServiceWorker();
   if (req.method === "GET" && path.startsWith("/phone/") && !PHONE_API.has(path)) {
-    const asset = phoneAsset(path);
+  const asset = phoneAsset(path);
     if (asset) return asset;
   }
   if (req.method === "GET" && path === "/auth/discord") return startDiscord(url, env);
@@ -388,9 +400,25 @@ async function handle(req: Request, env: Env, fetcher: typeof fetch): Promise<Re
     return r;
   }
 
+  if (path.startsWith("/auth/passkey")) {
+    const r = await passkeySignIn(req, url, path, env.DB, json, body, (uid, dev) => newSession(env, uid, dev));
+    if (r) {
+      Object.entries(c).forEach(([k, v]) => r.headers.set(k, v));
+      return r;
+    }
+  }
+
   const who = await authed(req, env);
   if (!who) return fail(401, "not signed in", c);
   const { user, tokenHash } = who;
+
+  if (path === "/passkeys" || path.startsWith("/passkeys/")) {
+    const r = await passkeyApi(req, url, path, env.DB, user, json, body);
+    if (r) {
+      Object.entries(c).forEach(([k, v]) => r.headers.set(k, v));
+      return r;
+    }
+  }
 
   if (req.method === "POST" && path === "/auth/logout") {
     await env.DB.prepare("DELETE FROM sessions WHERE token_hash = ?").bind(tokenHash).run();
@@ -408,6 +436,11 @@ async function handle(req: Request, env: Env, fetcher: typeof fetch): Promise<Re
       200,
       c
     );
+  }
+  if (req.method === "DELETE" && path === "/sessions") {
+    // Sign out every other device, keeping this one.
+    await env.DB.prepare("DELETE FROM sessions WHERE user_id = ? AND token_hash != ?").bind(user.id, tokenHash).run();
+    return json({ ok: true }, 200, c);
   }
   const signOut = /^\/sessions\/([A-Za-z0-9_-]{16})$/.exec(path);
   if (req.method === "DELETE" && signOut) {
@@ -458,8 +491,13 @@ async function handle(req: Request, env: Env, fetcher: typeof fetch): Promise<Re
     else for (const s of stmts) await s.run();
     return json({ ok: true, erased: rows.results.length }, 200, c);
   }
+  if (path.startsWith("/push/")) {
+    const r = (await pushApi(req, path, { db: env.DB, secret: env.DISCORD_CLIENT_SECRET, userId: user.id, json, fetcher, origin: url.origin }, body)) ?? fail(404, "not found");
+    Object.entries(c).forEach(([k, v]) => r.headers.set(k, v));
+    return r;
+  }
   if (PHONE_API.has(path)) {
-    const r = await phoneApi(req, url, path, env, user);
+    const r = await phoneApi(req, url, path, env, user, fetcher);
     Object.entries(c).forEach(([k, v]) => r.headers.set(k, v));
     return r;
   }
@@ -470,7 +508,7 @@ async function handle(req: Request, env: Env, fetcher: typeof fetch): Promise<Re
     return json({ user: publicUser(user), vault: v ? JSON.parse(v.data) : null, items: items.results, phone_messages: phone.results }, 200, c);
   }
   if (req.method === "DELETE" && path === "/account") {
-    const stmts = ["items", "counters", "vaults", "sessions", "login_codes", "phone_messages", "phone_presence", "phone_frames", "phone_live", "phone_rtc"].map((t) => env.DB.prepare(`DELETE FROM ${t} WHERE user_id = ?`).bind(user.id));
+    const stmts = ["items", "counters", "vaults", "sessions", "login_codes", "phone_messages", "phone_presence", "phone_frames", "phone_live", "phone_rtc", "passkeys", "webauthn_challenges", "cloud_links", "cloud_rate", "push_subs", "push_rate", "phone_open"].map((t) => env.DB.prepare(`DELETE FROM ${t} WHERE user_id = ?`).bind(user.id));
     stmts.push(env.DB.prepare("DELETE FROM users WHERE id = ?").bind(user.id));
     if (env.DB.batch) await env.DB.batch(stmts);
     else for (const s of stmts) await s.run();
@@ -487,22 +525,29 @@ export async function cleanup(env: Env, now = Date.now()): Promise<void> {
   await env.DB.prepare("DELETE FROM phone_frames WHERE created_at < ?").bind(now - 5 * 60_000).run();
   await env.DB.prepare("DELETE FROM phone_live WHERE until < ?").bind(now).run();
   await env.DB.prepare("DELETE FROM phone_rtc WHERE created_at < ?").bind(now - 10 * 60_000).run();
+  await env.DB.prepare("DELETE FROM webauthn_challenges WHERE created_at < ?").bind(now - 10 * 60_000).run();
 }
 
 // ---------------------------------------------------------------------------
 // phone control: a relay for ciphertext between the user's phone and PC
 
 const DIRS = new Set(["to_pc", "to_phone"]);
-const PHONE_API = new Set(["/phone/messages", "/phone/status", "/phone/live", "/phone/frame", "/phone/rtc", "/phone/ice"]);
+const PHONE_API = new Set(["/phone/messages", "/phone/status", "/phone/live", "/phone/frame", "/phone/rtc", "/phone/ice", "/phone/cloud", "/phone/cloud-link", "/phone/notify"]);
 const SIDES = new Set(["pc", "phone"]);
 const STUN = [{ urls: ["stun:stun.cloudflare.com:3478", "stun:stun.l.google.com:19302"] }];
 const DISPLAYS = new Set(["current", "all", "primary"]);
 
-async function phoneApi(req: Request, url: URL, path: string, env: Env, user: User): Promise<Response> {
+async function phoneApi(req: Request, url: URL, path: string, env: Env, user: User, fetcher: typeof fetch = fetch): Promise<Response> {
   const now = Date.now();
+  if (path === "/phone/notify") {
+    return (await pushApi(req, path, { db: env.DB, secret: env.DISCORD_CLIENT_SECRET, userId: user.id, json: (d, st) => json(d, st), fetcher, origin: url.origin }, body)) ?? fail(405, "method not allowed");
+  }
+  if (path === "/phone/cloud" || path === "/phone/cloud-link") {
+    return (await cloudApi(req, path, { db: env.DB, secret: env.DISCORD_CLIENT_SECRET, userId: user.id, json: (d, st) => json(d, st), fetcher }, body)) ?? fail(405, "method not allowed");
+  }
   if (req.method === "GET" && path === "/phone/status") {
     const p = await env.DB.prepare("SELECT last_seen FROM phone_presence WHERE user_id = ?").bind(user.id).first<{ last_seen: number }>();
-    return json({ pc_last_seen: p?.last_seen ?? null, now });
+    return json({ pc_last_seen: p?.last_seen ?? null, now, cloud: await hasCloud(env.DB, user.id) });
   }
   if (req.method === "GET" && path === "/phone/messages") {
     const dir = url.searchParams.get("dir") ?? "";
@@ -513,6 +558,8 @@ async function phoneApi(req: Request, url: URL, path: string, env: Env, user: Us
         .bind(user.id, now)
         .run();
     }
+    // The phone page polls with visible=1 while it's open in front: no push notifications then.
+    if (dir === "to_phone" && url.searchParams.get("visible") === "1") await markPhoneOpen(env.DB, user.id, now);
     const since = Math.floor(Number(url.searchParams.get("since") ?? 0)) || 0;
     const latest = (await env.DB.prepare("SELECT COALESCE(MAX(id), 0) AS n FROM phone_messages WHERE user_id = ? AND dir = ?").bind(user.id, dir).first<{ n: number }>())?.n ?? 0;
     // The PC also learns here whether the phone wants a live feed.

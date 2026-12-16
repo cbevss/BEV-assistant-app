@@ -12,6 +12,7 @@ import { needsReindex, indexDocuments } from "@/lib/documents";
 import { startGamingWatch, isQuiet } from "@/lib/gaming";
 import { useUsage } from "@/ai/usage";
 import { startPhoneControl } from "@/account/phone";
+import { startCloudLink } from "@/account/cloudLink";
 import { startBevBotLink } from "@/integrations/bevbot";
 import { configureAlerts } from "@/lib/alerts";
 import { startTimers } from "@/lib/timers";
@@ -108,6 +109,8 @@ export function App() {
       void useUsage.getState().load();
       // Phone control (only runs when switched on and signed in).
       startPhoneControl();
+      // While the PC is off, BEV Cloud answers the phone (when switched on).
+      startCloudLink();
       // The owner's BEV Discord bot: events and "pc …" DMs (only once linked).
       startBevBotLink();
       // Timers, alarms and reminders (local), announced through BEV's voice.

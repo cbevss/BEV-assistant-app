@@ -5,6 +5,8 @@
  *   POST /admin/setup        connect Telegram + phone (Bearer ADMIN_KEY)
  *   POST /admin/test-call    ring the user (Bearer ADMIN_KEY)
  *   /api/*                   desktop BEV (Bearer ADMIN_KEY)
+ *   POST /api/phone-chat     the phone page while the PC is off, via BEV
+ *                            Accounts (Bearer phone key, derived from ADMIN_KEY)
  *   cron (every minute)      run due tasks
  */
 import type { Env } from "./env";
@@ -18,6 +20,8 @@ import { handlePhoneTool, placeCall, setupPhone } from "./phone";
 import { TaskTools, describeTask } from "./tools";
 import { transcribe, speak } from "./voice";
 import { report } from "./report";
+import { cleanHistory } from "./brain";
+import { integrationsSummary, loadIntegrations, phoneChatKey, saveIntegrations } from "./extras";
 
 const HELP = `I'm BEV. Tell me (text or voice note) anything you want tracked, for example:
 • "Remind me at 6 to ring the garage"
@@ -91,7 +95,40 @@ async function onTelegram(msg: TgMessage, env: Env, store: Store): Promise<void>
   }
 }
 
+/** Constant-time string compare. */
+function same(a: string, b: string): boolean {
+  if (a.length !== b.length) return false;
+  let d = 0;
+  for (let i = 0; i < a.length; i++) d |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return d === 0;
+}
+
+async function phoneChat(req: Request, env: Env, store: Store): Promise<Response> {
+  if (!env.ADMIN_KEY || env.ADMIN_KEY.length < 24 || !same(req.headers.get("authorization") ?? "", `Bearer ${await phoneChatKey(env.ADMIN_KEY)}`)) {
+    return new Response("unauthorised", { status: 401 });
+  }
+  const b = (await req.json().catch(() => ({}))) as { text?: unknown; history?: unknown };
+  const text = typeof b.text === "string" ? b.text.trim().slice(0, 4000) : "";
+  if (!text) return Response.json({ error: "text is required" }, { status: 400 });
+  // A few a minute is plenty for one person; this stops a runaway loop burning the AI key.
+  const minute = Math.floor(Date.now() / 60_000);
+  const used = await store.get("phone_rate");
+  const [m, n] = (used ?? "0:0").split(":").map(Number);
+  const count = m === minute ? n + 1 : 1;
+  if (count > 20) return Response.json({ error: "slow down a little; try again in a minute" }, { status: 429 });
+  await store.set("phone_rate", `${minute}:${count}`);
+  try {
+    const small = smallTalk(text);
+    if (small) return Response.json({ reply: smallTalkReply(small), for_pc: [] });
+    return Response.json(await new Brain(env, store).phoneReply(text, cleanHistory(b.history)));
+  } catch (e) {
+    console.error("phone-chat", e);
+    return Response.json({ error: `Something went wrong in the cloud: ${(e instanceof Error ? e.message : String(e)).slice(0, 200)}` }, { status: 502 });
+  }
+}
+
 async function api(req: Request, env: Env, store: Store, path: string): Promise<Response> {
+  if (path === "/api/phone-chat" && req.method === "POST") return phoneChat(req, env, store);
   if (!(await authorised(req, env))) return new Response("unauthorised", { status: 401 });
   const tools = new TaskTools(store, env.TIMEZONE);
   const body = req.method === "GET" || req.method === "DELETE" ? {} : ((await req.json().catch(() => ({}))) as Record<string, unknown>);
@@ -104,8 +141,15 @@ async function api(req: Request, env: Env, store: Store, path: string): Promise<
         telegramLinked: Boolean(await store.get("owner_chat")),
         calls: callsConfigured(env) && Boolean(await store.get("el_agent_id")),
         timezone: env.TIMEZONE,
+        integrations: integrationsSummary(await loadIntegrations(env, store)),
       });
     }
+    // The desktop app hands over the keys BEV Cloud needs for GitHub, the bot, weather and search.
+    if (path === "/api/integrations" && req.method === "POST") {
+      return ok({ ok: true, integrations: integrationsSummary(await saveIntegrations(env, store, body)) });
+    }
+    // The phone page's key (only good for /api/phone-chat), for BEV Accounts to use.
+    if (path === "/api/phone-key" && req.method === "GET") return ok({ key: await phoneChatKey(env.ADMIN_KEY) });
     if (path === "/api/pairing-code" && req.method === "GET") {
       if (await store.get("owner_chat")) return ok({ linked: true });
       return ok({ linked: false, code: await pairingCode(env) });

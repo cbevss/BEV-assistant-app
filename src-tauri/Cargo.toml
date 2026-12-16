@@ -1,6 +1,6 @@
 [package]
 name = "bev"
-version = "1.60.1"
+version = "1.65.2"
 description = "BEV — futuristic AI voice assistant for Windows 11 and Linux"
 authors = ["cbevss"]
 edition = "2021"
@@ -69,6 +69,14 @@ windows = { version = "0.58", features = [
   "Win32_System_Power",
   "Win32_System_Registry",
   "Win32_UI_Accessibility",
+  "Win32_Security",
+  "Win32_Security_Authorization",
+  "Win32_Storage_FileSystem",
+  "Win32_System_IO",
+  "Win32_System_Pipes",
+  "Win32_System_RemoteDesktop",
+  "Win32_System_Services",
+  "Win32_System_StationsAndDesktops",
   "Foundation",
   "Foundation_Collections",
   "Globalization",

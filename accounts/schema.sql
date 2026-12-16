@@ -112,3 +112,60 @@ CREATE TABLE IF NOT EXISTS phone_rtc (
   created_at INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS phone_rtc_user ON phone_rtc (user_id, to_side, id);
+
+-- Passkeys (WebAuthn). public_key is SPKI (base64url), alg a COSE id (-7 ES256,
+-- -257 RS256). unlock is the phone's encryption key sealed in the browser with
+-- a secret only this passkey can produce (WebAuthn PRF): opaque to the server.
+CREATE TABLE IF NOT EXISTS passkeys (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL,
+  public_key TEXT NOT NULL,
+  alg INTEGER NOT NULL,
+  counter INTEGER NOT NULL DEFAULT 0,
+  name TEXT NOT NULL,
+  unlock TEXT,
+  created_at INTEGER NOT NULL,
+  last_used INTEGER
+);
+CREATE INDEX IF NOT EXISTS passkeys_user ON passkeys(user_id);
+
+-- One-time WebAuthn challenges. user_id is set when someone signed in asked for it.
+CREATE TABLE IF NOT EXISTS webauthn_challenges (
+  challenge TEXT PRIMARY KEY,
+  user_id TEXT,
+  purpose TEXT NOT NULL,
+  created_at INTEGER NOT NULL
+);
+
+-- "PC is off" mode: the user's own BEV Cloud, which answers the phone page
+-- while the PC is off. key is the phone-chat key (only good for BEV Cloud's
+-- /api/phone-chat), sealed with a key derived from the worker's secret.
+CREATE TABLE IF NOT EXISTS cloud_links (
+  user_id TEXT PRIMARY KEY,
+  url TEXT NOT NULL,
+  key_iv TEXT NOT NULL,
+  key_ct TEXT NOT NULL,
+  updated_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS cloud_rate (
+  user_id TEXT PRIMARY KEY,
+  minute INTEGER NOT NULL,
+  n INTEGER NOT NULL
+);
+
+-- Push notifications to the phone page. Text is sealed by the PC with the phone
+-- key; this service only passes it on. kinds: approval,reply,alert.
+CREATE TABLE IF NOT EXISTS push_subs (
+  endpoint TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL,
+  p256dh TEXT NOT NULL,
+  auth TEXT NOT NULL,
+  kinds TEXT NOT NULL,
+  created_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS push_subs_user ON push_subs(user_id);
+CREATE TABLE IF NOT EXISTS push_rate (user_id TEXT PRIMARY KEY, minute INTEGER NOT NULL, n INTEGER NOT NULL);
+-- When the phone page was last open in front (no buzzing while you're looking at it).
+CREATE TABLE IF NOT EXISTS phone_open (user_id TEXT PRIMARY KEY, at INTEGER NOT NULL);
+-- Keys this service makes for itself (VAPID), sealed.
+CREATE TABLE IF NOT EXISTS server_keys (name TEXT PRIMARY KEY, value TEXT NOT NULL);

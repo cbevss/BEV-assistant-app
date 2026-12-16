@@ -5,6 +5,7 @@
  * to the AI so it can bring them up when relevant.
  */
 import { create } from "zustand";
+import { notifyPhone } from "@/lib/phoneNotify";
 
 export type NoticeKind = "resources" | "crash" | "network" | "disk" | "stability" | "briefing" | "task" | "message";
 
@@ -64,6 +65,8 @@ export async function raise(kind: NoticeKind, title: string, body: string, opts:
   lastByKey.set(key, now);
   const n: Notice = { id: nextId++, at: now, kind, title, body, delivered: false };
   useNotices.getState().add(n);
+  // Also to the phone (not CPU/RAM chatter): watches, tasks, briefings, disk and network problems.
+  if (kind !== "resources") notifyPhone("alert", title, body);
   await deliverPending();
   return true;
 }

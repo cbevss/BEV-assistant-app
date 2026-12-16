@@ -85,6 +85,62 @@ isn't legal advice.
 - The web version must offer the same controls; both endpoints are ready
   for it.
 
+## Passkeys
+
+Accounts are made with Discord. After that, the phone page (Settings → Passkeys)
+can add passkeys, so signing in is Face ID, a fingerprint or the phone's
+passcode (`accounts/src/passkeys.ts`, WebAuthn with ES256/RS256).
+
+- The server stores only each passkey's public key, checks every sign-in
+  against a one-time challenge, this site's origin and its rpId (the worker's
+  hostname), and requires the phone to have verified the person.
+- **Unlocking with a passkey:** where the phone supports the WebAuthn PRF
+  extension (iOS 18+, recent Android Chrome), the phone can seal its
+  encryption key with a secret only that passkey can produce, after the
+  passphrase is entered once. The sealed copy is stored with the passkey
+  and given back after a passkey sign-in; the server can't open it. Without
+  PRF, a passkey signs in and the passphrase is asked for as before.
+- **App lock:** Settings → Security can ask for the passkey whenever BEV is
+  opened, right away or after 1, 5 or 15 minutes away.
+- Deleting the account deletes its passkeys. Settings also lists signed-in
+  devices and can sign out any of them, or all but this one (`DELETE /sessions`).
+
+## Push notifications
+
+The phone page can get notifications even when it's closed (Settings →
+Notifications; on iPhone, BEV has to be added to the home screen first).
+The PC sends one when BEV needs an OK, when it replies to the phone, and for
+alerts (watches, timers, reminders, tasks, disk and network problems), via
+`POST /phone/notify` (`accounts/src/push.ts`).
+
+- The text is sealed by the PC with the phone key (`notify`); the service
+  passes it on, encrypted again for each phone (Web Push, RFC 8291), and the
+  service worker (`/phone-sw.js`) opens it. Without the key it shows a
+  generic line.
+- Nothing is sent while the phone page is open in front (it polls with
+  `visible=1`), or in privacy mode. Each phone picks which kinds it gets.
+- VAPID keys are made on first use, stored sealed in D1. Only real push
+  services (FCM, Apple, Mozilla, Windows) are sent to; endpoints that have
+  gone (404/410) are removed.
+
+## When the PC is off
+
+With phone control on, BEV on the PC can link the account to the user's own
+BEV Cloud (Settings → Account → "Answer from the cloud when the PC is off").
+While the PC is off, the phone page sends requests to `POST /phone/cloud`,
+which passes them to BEV Cloud's `/api/phone-chat` (`accounts/src/cloudlink.ts`).
+BEV Cloud answers with GitHub, web search, weather, the BEV bot's status and
+its own task tools, and queues anything that needs the PC.
+
+- The link stores BEV Cloud's workers.dev address and a key derived from its
+  ADMIN_KEY that's only good for `/api/phone-chat`, sealed with a key derived
+  from the worker's secret.
+- These requests are **not** end-to-end encrypted (BEV Cloud must read them);
+  the phone page says so. Everything else in phone control still is.
+- Requests queued for the PC (`later`), and a copy of each cloud chat
+  (`cloud_log`), go to the PC encrypted as usual and are accepted for a day;
+  normal requests still expire after 10 minutes.
+
 ## Not synced (yet)
 
 Conversation history, API keys and other secrets, connected services, app

@@ -22,7 +22,7 @@ import { diagnose, formatFindings, type Area } from "@/lib/diagnose";
 import { docsApi, formatHits } from "@/lib/documents";
 import { gpuApi, describeGpu, useGaming } from "@/lib/gaming";
 import { hardwareApi, matchDevice } from "@/lib/hardware";
-import { useWatches, WATCH_KINDS, describeWatch, type WatchKind } from "@/lib/watches";
+import { useWatches, WATCH_KINDS, describeWatch, squash, previewScreenText, type WatchKind } from "@/lib/watches";
 import { usePlaytime, describePlay } from "@/lib/playtime";
 import { useFocus, startFocus, stopFocus } from "@/lib/focus";
 import { recap } from "@/lib/recap";
@@ -980,15 +980,26 @@ export const tools: Record<string, RegisteredTool> = {
     spec: {
       name: "watch_for",
       description:
-        "Tell the user when something happens on this PC (\"tell me when my download finishes\", \"let me know when Blender is done\" → cpu_below, \"when Steam closes\", \"if my GPU goes over 90°C\", \"when the internet's back\"). One-off; expires after `hours` (default 24). when is one of: " +
+        "Keep an eye on something on this PC and tell the user when it happens, or keep reporting on it. Use this for ANY \"tell me when…\", \"let me know if…\", \"keep an eye on…\", \"check every N minutes…\", \"keep checking…\" or \"when X, do Y\" request; never tell the user you can't watch for something until you've tried to fit it to these kinds. Examples: \"tell me when my download finishes\" → download_done; \"let me know when Blender's done\" → app_cpu_below app Blender; \"tell me when Claude's limit resets\" → screen_hides text \"Out of usage credits\" app Claude; \"check my screen every 10 minutes and tell me if Claude has finished\" → screen_check every 10 question \"Has Claude finished its task (no longer working or out of credits)?\" app Claude; \"every 10 minutes tell me what Claude's doing\" → screen_report every 10; \"when someone messages me on Discord\" → window_title_has text \"(1)\" or screen_changes app Discord; \"tell me when this page has stock\" → web_has; \"when my render finishes, shut the PC down\" → app_cpu_below + then [{tool:\"power_action\",args:{action:\"shutdown\"}}]. Prefer the exact-text screen kinds (free, on this PC) over screen_check/screen_report (they use the AI) when exact words will do. when is one of: " +
         Object.entries(WATCH_KINDS).map(([k, v]) => `${k} = ${v}`).join("; ") +
-        ". message: what to say when it happens, if the user said (e.g. \"your render's done\").",
+        ". repeat=true keeps watching and tells them every time (\"every time…\", \"whenever…\"). then = tools to run when it fires, like routine steps (no clicking or typing). message: what to say when it happens, if the user said (e.g. \"your render's done\"). hours: how long to keep watching (default 24; up to a week, or a month when repeating).",
       parameters: {
         type: "object",
         properties: {
           when: { type: "string", enum: Object.keys(WATCH_KINDS) },
-          app: { type: "string", description: "for app_closes/app_opens: the app or .exe name" },
-          value: { type: "number", description: "the threshold, for the _above/_below kinds" },
+          app: { type: "string", description: "the app or .exe name (app_ kinds), or the app window to read (screen_ kinds; omit for every monitor)" },
+          value: { type: "number", description: "the threshold, for the _above/_below kinds and user_idle (minutes)" },
+          text: { type: "string", description: "the words to look for (screen_shows/hides, window_title_has/closes, clipboard_has, web_has, file name part)" },
+          path: { type: "string", description: "folder, for file_appears/file_changes (e.g. %USERPROFILE%\\Videos)" },
+          url: { type: "string", description: "page, for web_has/web_changes" },
+          question: { type: "string", description: "for screen_check (a yes/no question) and screen_report (what to report on)" },
+          every: { type: "number", description: "minutes between checks, when the user says how often (e.g. 10)" },
+          repeat: { type: "boolean" },
+          then: {
+            type: "array",
+            description: "tools to run after it fires, e.g. [{tool:\"power_action\",args:{action:\"sleep\"}}] or [{tool:\"launch_app\",args:{name:\"Discord\"}}]",
+            items: { type: "object", properties: { tool: { type: "string" }, args: { type: "object" } }, required: ["tool"] },
+          },
           message: { type: "string" },
           hours: { type: "number" },
         },
@@ -998,15 +1009,57 @@ export const tools: Record<string, RegisteredTool> = {
     run: async (a) => {
       const kind = str(a.when, "when") as WatchKind;
       if (!(kind in WATCH_KINDS)) throw new Error(`when must be one of ${Object.keys(WATCH_KINDS).join(", ")}`);
-      if ((kind === "app_closes" || kind === "app_opens") && !(typeof a.app === "string" && a.app.trim())) throw new Error("say which app");
+      const opt = (k: string) => (typeof a[k] === "string" && (a[k] as string).trim() ? (a[k] as string).trim() : undefined);
+      const need = (k: string, why: string) => {
+        if (!opt(k)) throw new Error(why);
+      };
+      if (["app_closes", "app_opens", "app_focused", "app_cpu_below", "app_ram_above"].includes(kind)) need("app", "say which app");
+      if (["screen_shows", "screen_hides", "window_title_has", "window_closes", "clipboard_has", "web_has"].includes(kind)) need("text", "say which words to look for (text)");
+      if (kind === "file_appears" || kind === "file_changes") need("path", "say which folder (path)");
+      if (kind === "web_has" || kind === "web_changes") need("url", "say which page (url)");
+      if (kind === "screen_check") need("question", "say what to check for (question)");
+      const then = Array.isArray(a.then)
+        ? (a.then as unknown[])
+            .filter((t): t is { tool: string; args?: Record<string, unknown> } => !!t && typeof (t as { tool?: unknown }).tool === "string")
+            .map((t) => ({ tool: t.tool, args: t.args && typeof t.args === "object" ? t.args : {} }))
+        : undefined;
+      for (const t of then ?? []) {
+        if (!getTool(t.tool)) throw new Error(`there's no tool called "${t.tool}"`);
+        if (ROUTINE_FORBIDDEN.has(t.tool)) throw new Error(`"${t.tool}" can't run unattended after a watch`);
+      }
+      let url = opt("url");
+      if (url && !/^https?:\/\//i.test(url)) url = `https://${url}`;
       const w = await useWatches.getState().add({
         kind,
-        app: typeof a.app === "string" ? a.app.trim() : undefined,
+        app: opt("app"),
         value: typeof a.value === "number" ? a.value : undefined,
-        message: typeof a.message === "string" && a.message.trim() ? a.message.trim() : undefined,
+        text: opt("text"),
+        path: opt("path"),
+        url,
+        question: opt("question"),
+        every: typeof a.every === "number" && a.every > 0 ? a.every : undefined,
+        repeat: a.repeat === true || undefined,
+        then: then?.length ? then : undefined,
+        message: opt("message"),
         hours: typeof a.hours === "number" ? a.hours : undefined,
       });
-      return `Watching: I'll tell you ${describeWatch(w)} (id ${w.id}, for up to ${Math.round((w.expires - w.created) / 3600_000)} h). BEV needs to stay open.`;
+      let now = "";
+      if ((kind === "screen_shows" || kind === "screen_hides") && w.text) {
+        // Say whether the words are on screen right now, so a misread shows up straight away.
+        const seen = await previewScreenText(w.app).catch(() => null);
+        if (seen === null) now = w.app ? ` Note: I can't read ${w.app}'s window right now (closed or minimised); I'll check once it's showing.` : "";
+        else {
+          const there = squash(seen).includes(squash(w.text));
+          now =
+            kind === "screen_hides" && !there
+              ? ` Note: "${w.text}" isn't on screen right now, so it may already have gone; I'll wait for it to show and then go.`
+              : kind === "screen_shows" && there
+                ? ` Note: "${w.text}" is already on screen; I'll tell you the next time it appears.`
+                : "";
+        }
+      }
+      const hrs = Math.round((w.expires - w.created) / 3600_000);
+      return `Watching: I'll tell you ${describeWatch(w)} (id ${w.id}, for up to ${hrs >= 48 ? `${Math.round(hrs / 24)} days` : `${hrs} h`}). BEV needs to stay open and the PC on.${now}`;
     },
   },
 

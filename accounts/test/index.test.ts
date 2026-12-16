@@ -234,6 +234,8 @@ describe("phone control", () => {
     expect(html).toContain(`<script nonce="${nonce}">`);
     expect(html).not.toContain("__NONCE__");
     expect(html).not.toMatch(/innerHTML/);
+    // The logo's spin class must not be one the page already styles (it once borrowed .live, the live panel's).
+    expect(html).not.toMatch(/mark\.live|big live|toggle\("live"/);
   });
 
   it("lets the phone page sign in on this service, nowhere else", () => {

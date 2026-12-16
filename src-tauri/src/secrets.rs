@@ -9,6 +9,10 @@ fn entry(name: &str) -> BevResult<keyring::Entry> {
     if name.trim().is_empty() {
         return Err(BevError::Invalid("secret name is empty".into()));
     }
+    // The PC password has its own commands (unlock.rs) and is never handed to the page.
+    if crate::unlock::is_reserved(name) {
+        return Err(BevError::Invalid("that secret is managed by BEV itself".into()));
+    }
     Ok(keyring::Entry::new(SERVICE, name)?)
 }
 
