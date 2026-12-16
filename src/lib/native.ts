@@ -149,6 +149,14 @@ export const native = {
 
   // System actions
   lockPc: () => invoke<void>("lock_pc"),
+  // Unlocking from the phone (unlock.rs). The password is set or forgotten here, never read back.
+  pcPasswordSet: (value: string) => invoke<void>("pc_password_set", { value }),
+  pcPasswordHas: () => invoke<boolean>("pc_password_has"),
+  pcPasswordForget: () => invoke<void>("pc_password_forget"),
+  unlockHelperStatus: () => invoke<{ supported: boolean; installed: boolean; running: boolean }>("unlock_helper_status"),
+  unlockHelperInstall: () => invoke<void>("unlock_helper_install"),
+  unlockHelperRemove: () => invoke<void>("unlock_helper_remove"),
+  unlockPc: () => invoke<"unlocked" | "not_locked" | "still_locked" | "busy" | "no_password" | "no_helper" | "failed">("unlock_pc"),
   powerAction: (action: "sleep" | "restart" | "shutdown" | "cancel", delaySecs?: number) =>
     invoke<string>("power_action", { action, delaySecs }),
   captureScreen: (target?: "auto" | "current" | "primary" | "all" | `window:${number}`) =>

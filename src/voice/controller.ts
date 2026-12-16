@@ -1,3 +1,4 @@
+import { pcIntent, maskedText, localIntentReply } from "@/account/pcUnlock";
 import { teachingOn } from "@/annotate/teach";
 import { emit } from "@tauri-apps/api/event";
 import { isQuiet } from "@/lib/gaming";
@@ -449,7 +450,9 @@ export class VoiceController {
 
         // A follow-up without the wake word: make sure it was meant for BEV and
         // not for friends in a call, or BEV would answer their conversation.
-        if (followUp && settings().followUpMode === "smart") {
+        // "My PC password is …": saved by BEV, never sent to the AI or shown.
+        const pcLocal = pcIntent(utterance);
+        if (followUp && settings().followUpMode === "smart" && !pcLocal) {
           this.setState("thinking", "");
           const forBev = await isForBev(utterance, lastReply, followUp.expectAnswer, settings());
           if (!forBev) {
@@ -459,7 +462,7 @@ export class VoiceController {
           }
         }
 
-        useAssistant.getState().pushMessage({ role: "user", content: utterance });
+        useAssistant.getState().pushMessage({ role: "user", content: pcLocal ? maskedText(pcLocal, utterance) : utterance });
 
         // Fast path: if the whole utterance IS a routine trigger ("gaming mode"),
         // run it directly — instant and offline, no AI round-trip.
@@ -488,7 +491,10 @@ export class VoiceController {
           });
         };
         try {
-          if (routine) {
+          if (pcLocal) {
+            reply = (await localIntentReply(pcLocal)).reply;
+            useAssistant.getState().pushMessage({ role: "assistant", content: reply });
+          } else if (routine) {
             this.setState("executing", `Running ${routine.name}`);
             const report = await runRoutine(routine, { requestApproval: (d) => this.approve(d) });
             useRoutines.getState().markRun(routine.id);
