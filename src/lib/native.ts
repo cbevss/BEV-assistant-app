@@ -6,6 +6,16 @@ export const setFileManagerPref = (id: string | undefined) => {
   fileManagerPref = id || "system";
 };
 
+/** A connected monitor. `id` ("display:N") is what captureScreen takes. */
+export interface DisplayInfo {
+  id: string;
+  name: string;
+  primary: boolean;
+  width: number;
+  height: number;
+  x: number;
+}
+
 export interface SystemStats {
   cpu_usage: number;
   cpu_cores: number;
@@ -159,8 +169,10 @@ export const native = {
   unlockPc: () => invoke<"unlocked" | "not_locked" | "still_locked" | "busy" | "no_password" | "no_helper" | "failed">("unlock_pc"),
   powerAction: (action: "sleep" | "restart" | "shutdown" | "cancel", delaySecs?: number) =>
     invoke<string>("power_action", { action, delaySecs }),
-  captureScreen: (target?: "auto" | "current" | "primary" | "all" | `window:${number}`) =>
+  captureScreen: (target?: "auto" | "current" | "primary" | "all" | `window:${number}` | `display:${number}`) =>
     invoke<ScreenCapture>("capture_screen", { target }),
+  /** Connected monitors, left to right, with their own names. */
+  listDisplays: () => invoke<DisplayInfo[]>("list_displays"),
   foregroundWindow: () => invoke<ForegroundWindow | null>("foreground_window"),
   // Screen replay: the last few seconds of the display the mouse is on, in RAM only.
   replayConfigure: (enabled: boolean) => invoke<ReplayStatus>("replay_configure", { enabled }),

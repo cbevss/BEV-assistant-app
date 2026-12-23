@@ -60,6 +60,67 @@ pub(crate) fn encode(img: RgbaImage, label: String) -> BevResult<ScreenCapture> 
     })
 }
 
+/// A connected monitor, for choosing which one the phone watches.
+#[derive(Debug, Serialize, Clone)]
+pub struct DisplayInfo {
+    /// "display:N": what capture_screen and live_frame take.
+    pub id: String,
+    /// The monitor's own name ("LG ULTRAGEAR"), made unique if two match.
+    pub name: String,
+    pub primary: bool,
+    pub width: u32,
+    pub height: u32,
+    pub x: i32,
+}
+
+/// Names for the monitors, in order: their own name, "Display N" when Windows
+/// gives none, and "(2)" etc. when two share a name. Pure; tested.
+pub(crate) fn display_names(raw: &[String]) -> Vec<String> {
+    let base: Vec<String> = raw
+        .iter()
+        .enumerate()
+        .map(|(i, n)| if n.trim().is_empty() { format!("Display {}", i + 1) } else { n.trim().to_string() })
+        .collect();
+    base.iter()
+        .enumerate()
+        .map(|(i, n)| {
+            let same = base.iter().filter(|m| *m == n).count();
+            if same > 1 {
+                let k = base[..=i].iter().filter(|m| *m == n).count();
+                format!("{n} ({k})")
+            } else {
+                n.clone()
+            }
+        })
+        .collect()
+}
+
+/// Every connected monitor, left to right.
+#[tauri::command]
+pub async fn list_displays() -> BevResult<Vec<DisplayInfo>> {
+    tauri::async_runtime::spawn_blocking(|| -> BevResult<Vec<DisplayInfo>> {
+        let monitors = xcap::Monitor::all().map_err(os("monitors"))?;
+        let raw: Vec<String> = monitors.iter().map(|m| m.name().unwrap_or_default()).collect();
+        let names = display_names(&raw);
+        let mut out: Vec<DisplayInfo> = monitors
+            .iter()
+            .enumerate()
+            .map(|(i, m)| DisplayInfo {
+                id: format!("display:{i}"),
+                name: names[i].clone(),
+                primary: m.is_primary().unwrap_or(false),
+                width: m.width().unwrap_or(0),
+                height: m.height().unwrap_or(0),
+                x: m.x().unwrap_or(0),
+            })
+            .collect();
+        out.sort_by_key(|d| d.x);
+        Ok(out)
+    })
+    .await
+    .map_err(os("displays task"))?
+}
+
 fn describe(m: &xcap::Monitor, idx: usize, total: usize) -> String {
     let primary = if m.is_primary().unwrap_or(false) { ", primary" } else { "" };
     format!("display {} of {total}{primary}", idx + 1)
@@ -146,6 +207,13 @@ pub(crate) fn capture_raw(target: &str) -> BevResult<(RgbaImage, i32, i32, Strin
     };
     if let Some(h) = target.strip_prefix("window:").and_then(|h| h.parse::<isize>().ok()) {
         return capture_window(h);
+    }
+    // One particular monitor, by its index in list_displays.
+    if let Some(i) = target.strip_prefix("display:").and_then(|i| i.parse::<usize>().ok()) {
+        if i >= n {
+            return Err(BevError::NotFound("that display isn't connected any more".into()));
+        }
+        return one(i);
     }
     match target {
         // auto: every display when there's more than one, so nothing is out of sight.
@@ -342,5 +410,17 @@ mod tests {
         assert_eq!((c.width, c.height), (1568, 523));
         let bytes = base64::engine::general_purpose::STANDARD.decode(c.data).unwrap();
         assert_eq!(&bytes[..3], &[0xFF, 0xD8, 0xFF]);
+    }
+}
+
+#[cfg(test)]
+mod display_name_tests {
+    use super::display_names;
+    #[test]
+    fn names_are_unique_and_never_blank() {
+        let v = |a: &[&str]| display_names(&a.iter().map(|s| s.to_string()).collect::<Vec<_>>());
+        assert_eq!(v(&["LG ULTRAGEAR", "DELL P2419H"]), ["LG ULTRAGEAR", "DELL P2419H"]);
+        assert_eq!(v(&["DELL P2419H", "DELL P2419H"]), ["DELL P2419H (1)", "DELL P2419H (2)"]);
+        assert_eq!(v(&["", "LG"]), ["Display 1", "LG"]);
     }
 }

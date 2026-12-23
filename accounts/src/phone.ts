@@ -318,8 +318,8 @@ var unl={err:"",msg:""};
 var DEFAULT_QUICK=[["playpause","Play / pause","Play or pause the music"],["next","Next track","Skip to the next track"],["mute","Mute","Mute the PC's sound"],["lock","Lock PC","Lock my PC"],["unlock","Unlock PC","Unlock my PC"],["clock","Today","What did I do today?"]];
 var ACCENTS={cyan:["#4fb8c4","#24707a"],blue:["#6aa6f5","#2d5e9c"],green:["#5cc28a","#2b7550"],amber:["#e0b252","#86671f"],red:["#ec6f74","#8f3238"],violet:["#a990f2","#5a4796"]};
 var THEME_BG={dark:"#0d0f12",black:"#000000",light:"#f3f5f7"};
-var PREF_DEFAULTS={theme:"dark",accent:"cyan",text:"m",motion:true,steps:true,times:true,enterSend:false,lock:false,lockAfter:60,display:"current",video:true,awake:true,sound:true,replySound:false,vibrate:true,hidden:[],custom:[],clearedAt:0,noNudge:false,cloudMode:"cloud",cloudSeen:false,pushKinds:["approval","reply","alert"]};
-function loadPrefs(){var p={};try{p=JSON.parse(localStorage.getItem("bev_prefs")||"{}")||{};}catch(e){}var out={};for(var k in PREF_DEFAULTS)out[k]=(k in p&&typeof p[k]===typeof PREF_DEFAULTS[k]&&Array.isArray(p[k])===Array.isArray(PREF_DEFAULTS[k]))?p[k]:PREF_DEFAULTS[k];if(!ACCENTS[out.accent])out.accent="cyan";if(!THEME_BG[out.theme])out.theme="dark";return out;}
+var PREF_DEFAULTS={theme:"dark",accent:"cyan",text:"m",motion:true,steps:true,times:true,enterSend:false,lock:false,lockAfter:60,display:"primary",lastDisplay:"",video:true,awake:true,sound:true,replySound:false,vibrate:true,hidden:[],custom:[],clearedAt:0,noNudge:false,cloudMode:"cloud",cloudSeen:false,pushKinds:["approval","reply","alert"]};
+function loadPrefs(){var p={};try{p=JSON.parse(localStorage.getItem("bev_prefs")||"{}")||{};}catch(e){}var out={};for(var k in PREF_DEFAULTS)out[k]=(k in p&&typeof p[k]===typeof PREF_DEFAULTS[k]&&Array.isArray(p[k])===Array.isArray(PREF_DEFAULTS[k]))?p[k]:PREF_DEFAULTS[k];if(!ACCENTS[out.accent])out.accent="cyan";if(!THEME_BG[out.theme])out.theme="dark";if(out.display!=="last")out.display="primary";if(!/^display:\d{1,2}$/.test(out.lastDisplay))out.lastDisplay="";return out;}
 var prefs=loadPrefs();
 function applyPrefs(){var d=document.documentElement,a=ACCENTS[prefs.accent];d.setAttribute("data-theme",prefs.theme);d.setAttribute("data-text",prefs.text);d.setAttribute("data-motion",prefs.motion?"on":"off");d.style.setProperty("--acc",a[0]);d.style.setProperty("--acc2",a[1]);var m=document.querySelector('meta[name="theme-color"]');if(m)m.setAttribute("content",THEME_BG[prefs.theme]);}
 function savePrefs(){try{localStorage.setItem("bev_prefs",JSON.stringify(prefs));}catch(e){}applyPrefs();if(typeof renderTools==="function")renderTools();render();}
@@ -583,7 +583,7 @@ function renderSettings(){
 
   // Live screen
   add(cap("Live screen"));
-  var lv=[stack("Start on",null,seg([["current","Active screen"],["all","All"],["primary","Main"]],prefs.display,function(v){prefs.display=v;if(!live.on)live.display=v;savePrefs();renderSettings();},"Start the live screen on")),
+  var lv=[stack("Start on",null,seg([["primary","Main screen"],["last","Last one watched"]],prefs.display,function(v){prefs.display=v;if(!live.on)live.display=startDisplay();savePrefs();renderSettings();},"Start the live screen on")),
     item(null,"Live video","Smooth video when it can connect. Off sends a picture every second instead, which uses less data.",sw(prefs.video,function(v){prefs.video=v;savePrefs();if(live.on){if(v)rtcStart();else{rtcStop(true);pollFrame();}}renderSettings();},false,"Live video"))];
   if(navigator.wakeLock)lv.push(item(null,"Keep the phone awake","Stops the screen dimming while you watch.",sw(prefs.awake,function(v){prefs.awake=v;savePrefs();if(live.on){if(v)wakeOn();else wakeOff();}renderSettings();},false,"Keep the phone awake")));
   add(group(lv));
@@ -697,12 +697,12 @@ function renderAtts(){
 function toast(msg){var id=newId();feed.set(id,{id:id,role:"tool",label:"Couldn't attach",text:msg,ok:false,at:Date.now(),local:true});stickToBottom=true;render();}
 
 // ---- live screen
-var live={on:false,seq:0,display:"current",lastAt:0,frameTimer:null,beatTimer:null,panel:null,img:null,video:null,msg:null,state:null,zoom:null,chip:null};
+var live={on:false,seq:0,display:"primary",displays:[],which:null,lastAt:0,frameTimer:null,beatTimer:null,panel:null,img:null,video:null,msg:null,state:null,zoom:null,chip:null};
 
 // ---- live video (WebRTC): the real stream, up to 60 fps. The picture-every-second
 // feed keeps going underneath until the video is playing, and takes over if it drops.
 var rtc={pc:null,sid:"",cursor:-1,timer:null,playing:false,pending:[],gotOffer:false,hello:null,watch:null,note:"",label:"Your screen"};
-function showState(){if(!live.state)return;live.state.textContent=rtc.playing?"Live video":(rtc.label||"Your screen")+(rtc.note?" · "+rtc.note:"");}
+function showState(){if(!live.state)return;live.state.textContent=rtc.playing?displayName(live.display):(rtc.label||displayName(live.display))+(rtc.note?" · "+rtc.note:"");}
 function rtcAad(side){return te.encode("bev-phone:rtc_"+side+":"+userId);}
 function rtcSend(obj){var iv=rand(12);return crypto.subtle.encrypt({name:"AES-GCM",iv:iv,additionalData:rtcAad("pc")},key,te.encode(JSON.stringify(obj))).then(function(ct){return api("/phone/rtc",{method:"POST",body:{to:"pc",iv:b64(iv),ct:b64(new Uint8Array(ct))}});});}
 function rtcOpen(m){return crypto.subtle.decrypt({name:"AES-GCM",iv:unb64(m.iv),additionalData:rtcAad("phone")},key,unb64(m.ct)).then(function(pt){return JSON.parse(td.decode(pt));});}
@@ -765,7 +765,20 @@ function rtcStop(tell){
   if(live.img)live.img.hidden=false;
   if(live.zoom)live.zoom.target(live.img);
 }
-var DISPLAY_NAMES={current:"Active screen",all:"All screens",primary:"Main screen"};
+// The PC's monitors (sent by the PC when the live screen starts): switch between them by name.
+function startDisplay(){return prefs.display==="last"&&prefs.lastDisplay?prefs.lastDisplay:"primary";}
+function primaryId(){var p=live.displays.filter(function(d){return d.primary;})[0]||live.displays[0];return p?p.id:"primary";}
+function displayName(id){var want=id==="primary"?primaryId():id;var d=live.displays.filter(function(x){return x.id===want;})[0];return d?d.name:(id==="primary"?"Main screen":"Your screen");}
+function nextDisplay(){if(live.displays.length<2)return;var cur=live.display==="primary"?primaryId():live.display;var i=live.displays.map(function(d){return d.id;}).indexOf(cur);live.display=live.displays[(i+1)%live.displays.length].id;
+  prefs.lastDisplay=live.display;try{localStorage.setItem("bev_prefs",JSON.stringify(prefs));}catch(e){}
+  updateWhich();live.zoom.reset();rtc.label=displayName(live.display);showState();liveBeat();if(live.on&&prefs.video)rtcStart();}
+function updateWhich(){if(!live.which)return;live.which.hidden=live.displays.length<2;live.which.textContent="";live.which.appendChild(document.createTextNode(displayName(live.display)));live.which.setAttribute("aria-label","Watching "+displayName(live.display)+". Tap to switch monitor.");}
+function gotDisplays(list){
+  if(!Array.isArray(list))return;
+  live.displays=list.filter(function(d){return d&&/^display:\d{1,2}$/.test(d.id)&&typeof d.name==="string";}).slice(0,12).map(function(d){return {id:d.id,name:d.name.slice(0,60),primary:!!d.primary};});
+  // A monitor that's gone: back to the main one.
+  if(live.display!=="primary"&&!live.displays.some(function(d){return d.id===live.display;})){live.display="primary";if(live.on){liveBeat();if(prefs.video)rtcStart();}}
+  updateWhich();if(!rtc.playing&&!live.lastAt)rtc.label=displayName(live.display);showState();}
 function liveBeat(){if(!live.on||document.hidden)return;api("/phone/live",{method:"POST",body:{on:true,display:live.display}}).catch(function(){});}
 function liveChip(on){live.chip.textContent="";live.chip.classList.toggle("on",on);live.chip.appendChild(ic("monitor"));live.chip.appendChild(document.createTextNode(on?"Stop live screen":"Live screen"));}
 function startLive(){live.on=true;live.seq=0;live.lastAt=0;live.waitSince=0;live.panel.hidden=false;liveChip(true);live.msg.textContent="Connecting to your PC…";live.img.removeAttribute("src");live.zoom.reset();
@@ -796,7 +809,7 @@ function liveNode(){
   live.zoom=zoomable(box,live.img);
   live.msg=h("div",{class:"livemsg",role:"status"});
   live.state=h("span",{text:"Live"});
-  var which=h("button",{class:"pill btn2",type:"button",on:{click:function(){var order=["current","all","primary"];live.display=order[(order.indexOf(live.display)+1)%3];which.textContent=DISPLAY_NAMES[live.display];live.zoom.reset();liveBeat();if(live.on&&prefs.video)rtcStart();}}},[DISPLAY_NAMES[live.display]]);
+  var which=live.which=h("button",{class:"pill btn2",type:"button",hidden:true,on:{click:nextDisplay}},[displayName(live.display)]);
   var close=h("button",{class:"pill btn2",type:"button","aria-label":"Stop live screen",on:{click:stopLive}},["✕"]);
   live.panel=h("section",{class:"live",hidden:true,"aria-label":"Live screen"},[box,live.msg,h("div",{class:"livebar"},[h("span",{class:"pill"},[h("span",{class:"dot on"}),live.state]),h("span",{class:"grow"}),which,close])]);
   return live.panel;
@@ -867,7 +880,7 @@ function startMain(){
   input.addEventListener("keydown",function(e){if(e.key==="Enter"&&!e.shiftKey&&(prefs.enterSend||window.matchMedia("(pointer:fine)").matches)){e.preventDefault();send();}});
   sendBtn=h("button",{class:"send",type:"button",disabled:true,"aria-label":"Send",on:{click:send}},[ic("send")]);
   screenBtn=h("button",{class:"chip",type:"button",on:{click:askScreen}},[ic("camera"),"Screenshot"]);
-  live.display=prefs.display;
+  live.display=startDisplay();
   live.chip=h("button",{class:"chip",type:"button",on:{click:function(){if(live.on)stopLive();else startLive();}}});liveChip(false);
   toolsEl=h("div",{class:"tools"});renderTools();
   nudgeEl=h("div",{class:"nudge",hidden:true});
@@ -956,6 +969,7 @@ function handle(p){
   else if(p.type==="approval"&&p.id&&!approvals.has(p.id)&&primed){approvals.set(p.id,{id:p.id,text:String(p.text||""),expires:p.expires||0,at:p.t||Date.now(),stage:"ask"});alertMe("approval");}
   else if(p.type==="approval"&&p.id)approvals.set(p.id,{id:p.id,text:String(p.text||""),expires:p.expires||0,at:p.t||Date.now(),stage:approvals.has(p.id)?approvals.get(p.id).stage:"ask"});
   else if(p.type==="approval_done"&&approvals.has(p.re)){var a=approvals.get(p.re);a.stage="done";a.outcome=p.outcome;}
+  else if(p.type==="displays")gotDisplays(p.list);
   else if(p.type==="screen"&&p.data){shots.push({id:p.id||newId(),data:p.data,label:String(p.label||"Your screen"),at:p.t||Date.now()});if(shots.length>3)shots.shift();}
 }
 

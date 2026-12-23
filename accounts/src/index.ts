@@ -542,7 +542,8 @@ const DIRS = new Set(["to_pc", "to_phone"]);
 const PHONE_API = new Set(["/phone/messages", "/phone/status", "/phone/live", "/phone/frame", "/phone/rtc", "/phone/ice", "/phone/cloud", "/phone/cloud-link", "/phone/notify"]);
 const SIDES = new Set(["pc", "phone"]);
 const STUN = [{ urls: ["stun:stun.cloudflare.com:3478", "stun:stun.l.google.com:19302"] }];
-const DISPLAYS = new Set(["current", "all", "primary"]);
+/** What the phone may ask to watch: one monitor ("display:N"), or older pages' choices. */
+const isDisplay = (d: string) => /^(current|all|primary|display:\d{1,2})$/.test(d);
 
 async function phoneApi(req: Request, url: URL, path: string, env: Env, user: User, fetcher: typeof fetch = fetch): Promise<Response> {
   const now = Date.now();
@@ -584,7 +585,7 @@ async function phoneApi(req: Request, url: URL, path: string, env: Env, user: Us
   if (req.method === "POST" && path === "/phone/live") {
     const b = await body<{ on?: boolean; display?: string }>(req, 1024);
     if (!b || typeof b.on !== "boolean") return fail(400, "expected { on }");
-    const display = DISPLAYS.has(b.display ?? "") ? b.display! : "current";
+    const display = isDisplay(b.display ?? "") ? b.display! : "primary";
     const until = b.on ? now + LIMITS.liveHold : 0;
     await env.DB.prepare(
       "INSERT INTO phone_live (user_id, until, display) VALUES (?, ?, ?) ON CONFLICT(user_id) DO UPDATE SET until = excluded.until, display = excluded.display"

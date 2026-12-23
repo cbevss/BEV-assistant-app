@@ -259,6 +259,13 @@ describe("phone control", () => {
     inbox = (await (await h(req("/phone/messages?dir=to_pc&since=0", token), env)).json()) as { live_until?: number; live_display?: string };
     expect(inbox.live_until).toBeGreaterThan(Date.now());
     expect((inbox as { live_display?: string }).live_display).toBe("all");
+    // A particular monitor is kept as asked; anything else falls back to the main one.
+    await post("/phone/live", { on: true, display: "display:1" });
+    inbox = (await (await h(req("/phone/messages?dir=to_pc&since=0", token), env)).json()) as { live_until?: number };
+    expect((inbox as { live_display?: string }).live_display).toBe("display:1");
+    await post("/phone/live", { on: true, display: "display:999; drop" });
+    inbox = (await (await h(req("/phone/messages?dir=to_pc&since=0", token), env)).json()) as { live_until?: number };
+    expect((inbox as { live_display?: string }).live_display).toBe("primary");
     // A frame goes up and comes down once.
     const up = (await (await post("/phone/frame", frame)).json()) as { seq: number };
     expect(up.seq).toBe(1);
