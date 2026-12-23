@@ -90,3 +90,13 @@ describe("phone feed", () => {
     expect(changedSince([{ ...msgs[0], content: "pause music now" }], sent)).toHaveLength(1);
   });
 });
+
+import { liveTarget } from "./phone";
+describe("live screen target", () => {
+  it("watches the chosen monitor, else the main one", () => {
+    expect(liveTarget("display:1")).toBe("display:1");
+    expect(liveTarget("all")).toBe("primary");
+    expect(liveTarget("current")).toBe("primary");
+    expect(liveTarget("display:x")).toBe("primary");
+  });
+});

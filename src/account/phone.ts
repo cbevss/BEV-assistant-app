@@ -29,6 +29,13 @@ import { setPhoneNotifier, phoneText, type PhoneNotifyKind } from "@/lib/phoneNo
 import { type PhoneFile, acceptFromPhone, openPhone, phoneKey, sealPhone, type FromPhone } from "./phoneCrypto";
 
 const ACTIVE_MS = 2500;
+/** Resend the list of monitors to a watching phone this often (it may have reloaded). */
+const DISPLAYS_EVERY_MS = 60_000;
+
+/** What the phone asked to watch, as a capture target: one monitor (or the main one). Pure; tested. */
+export function liveTarget(display: string): string {
+  return /^display:\d{1,2}$/.test(display) ? display : "primary";
+}
 /** Live screen: frame size and pace (about 1-2 frames a second on a phone connection). */
 const LIVE_EDGE = 1280;
 const LIVE_BYTES = 260_000;
@@ -204,7 +211,7 @@ class PhoneLink {
   // ---- live screen: frames go up while the phone keeps asking for them
 
   private liveUntil = 0;
-  private liveDisplay = "current";
+  private liveDisplay = "primary";
   private streaming = false;
   /** Last time the live loop got round (a capture or upload that never returns would otherwise block it for good). */
   private liveBeat = 0;
@@ -226,9 +233,25 @@ class PhoneLink {
   private setLive(until: number, display: string) {
     this.liveUntil = until;
     if (until > Date.now()) void this.video.run();
-    this.liveDisplay = ["current", "all", "primary"].includes(display) ? display : "current";
+    this.liveDisplay = liveTarget(display);
+    if (until > Date.now() && Date.now() - this.displaysSent > DISPLAYS_EVERY_MS) void this.sendDisplays();
     const stuck = this.streaming && Date.now() - this.liveBeat > LIVE_STUCK_MS;
     if (until > Date.now() && (!this.streaming || stuck)) void this.stream();
+  }
+
+  private displaysSent = 0;
+  private displayNames = new Map<string, string>();
+
+  /** The monitors, so the phone can show their names and switch between them. */
+  private async sendDisplays() {
+    this.displaysSent = Date.now();
+    try {
+      const list = await native.listDisplays();
+      this.displayNames = new Map(list.map((d) => [d.id, d.name]));
+      await this.send({ type: "displays", list: list.map((d) => ({ id: d.id, name: d.name, primary: d.primary })), t: Date.now() });
+    } catch {
+      this.displaysSent = 0; // try again next poll
+    }
   }
 
   /** Tells the phone why the live screen isn't coming (shown in its chat). */
@@ -262,7 +285,7 @@ class PhoneLink {
         } else {
           toldPrivacy = false;
           try {
-            const shot = await withTimeout(native.captureScreen(this.liveDisplay as "current" | "all" | "primary"), LIVE_STEP_MS, "Taking the screenshot");
+            const shot = await withTimeout(native.captureScreen(this.liveDisplay as "primary" | `display:${number}`), LIVE_STEP_MS, "Taking the screenshot");
             const data = await withTimeout(shrinkJpeg(shot.data, LIVE_EDGE, LIVE_BYTES, LIVE_QUALITY), LIVE_STEP_MS, "Shrinking the picture");
             if (data !== last) {
               const t = await this.token();
@@ -270,7 +293,8 @@ class PhoneLink {
                 lastError = "BEV on the PC isn't signed in to your account any more.";
                 break;
               }
-              const e = await sealPhone(this.key, "frame", this.userId, { type: "frame", data, label: shot.label || "Your screen", t: Date.now() });
+              const label = this.displayNames.get(this.liveDisplay) || shot.label || "Your screen";
+              const e = await sealPhone(this.key, "frame", this.userId, { type: "frame", data, label, display: this.liveDisplay, t: Date.now() });
               await withTimeout(api.phoneFrame(t, e.iv, e.ct), LIVE_STEP_MS, "Sending the picture");
               last = data;
             }

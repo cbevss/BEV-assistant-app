@@ -219,6 +219,7 @@ pub fn run() {
             walinked::wa_link_running,
             walinked::wa_link_stop,
             screen::live_frame,
+            screen::list_displays,
             folders::install_update_to_folder,
             annotate::hide_annotate,
             annotate::shot_points_to_screen,

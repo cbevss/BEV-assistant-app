@@ -34,10 +34,20 @@ export interface LiveVideoDeps {
   log(text: string): void;
 }
 
-/** Which capture to use for what the phone asked to see. Pure; tested. */
-export function sourceFor(display: string): "screen" | "frames" {
-  // The webview's capture shows one whole screen; "every screen" needs BEV's own stitched frames.
-  return display === "all" ? "frames" : "screen";
+/**
+ * Which capture to use for what the phone asked to see. Pure; tested.
+ * The webview's fast capture always shows the main monitor (it can't be told
+ * which one), so any other monitor, or every screen, uses BEV's own frames.
+ */
+export function sourceFor(display: string, primaryId = ""): "screen" | "frames" {
+  if (display === "primary" || display === "current") return "screen";
+  return primaryId && display === primaryId ? "screen" : "frames";
+}
+
+/** Does a captured video's shape match the monitor it should be? (Guards the fast capture picking another screen.) Pure; tested. */
+export function sameShape(w: number, h: number, mw: number, mh: number): boolean {
+  if (!w || !h || !mw || !mh) return true;
+  return Math.abs(w / h - mw / mh) < 0.02;
 }
 
 /** Older hellos in a batch are from sessions the phone already replaced: only the newest counts. Pure; tested. */
@@ -145,7 +155,9 @@ export class LiveVideo {
 
   /** The screen as a video track: the webview's 60 fps capture, else BEV's own frames on a canvas. */
   private async source(display: string): Promise<MediaStreamTrack> {
-    if (sourceFor(display) === "screen" && navigator.mediaDevices?.getDisplayMedia) {
+    const monitors = await invoke<Array<{ id: string; primary: boolean; width: number; height: number }>>("list_displays").catch(() => []);
+    const primary = monitors.find((m) => m.primary);
+    if (sourceFor(display, primary?.id) === "screen" && navigator.mediaDevices?.getDisplayMedia) {
       try {
         // If WebView2 shows its screen picker instead of picking by itself, nobody's there to click it: give up after 6s.
         const stream = await Promise.race([
@@ -156,7 +168,11 @@ export class LiveVideo {
           new Promise<never>((_, reject) => setTimeout(() => reject(new Error("the screen picker didn't answer")), 6000)),
         ]);
         const track = stream.getVideoTracks()[0];
-        if (track) {
+        const st = track?.getSettings();
+        if (track && primary && !sameShape(st?.width ?? 0, st?.height ?? 0, primary.width, primary.height)) {
+          // It picked a different screen than the one asked for: use BEV's own frames instead.
+          stream.getTracks().forEach((t) => t.stop());
+        } else if (track) {
           track.contentHint = "motion";
           this.stream = stream;
           return track;
@@ -165,7 +181,8 @@ export class LiveVideo {
         this.d.log(`Fast screen capture isn't available (${e instanceof Error ? e.message : String(e)}); using BEV's own capture.`);
       }
     }
-    return this.canvasTrack(display);
+    // "primary"/"current" through BEV's own capture: the main monitor.
+    return this.canvasTrack(display === "current" || display === "primary" ? (primary?.id ?? "primary") : display);
   }
 
   private canvasTrack(display: string): MediaStreamTrack {
