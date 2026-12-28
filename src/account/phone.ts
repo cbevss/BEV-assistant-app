@@ -17,7 +17,7 @@ import { create } from "zustand";
 import { load, type Store } from "@tauri-apps/plugin-store";
 import { native } from "@/lib/native";
 import { notify } from "@/lib/notify";
-import { useSettings } from "@/state/settings";
+import { autoApproveOn, useSettings } from "@/state/settings";
 import { useAssistant, type ChatMessage } from "@/state/assistant";
 import { toolLabel, summary } from "@/ui/assistant/tools";
 import { Orchestrator } from "@/ai/orchestrator";
@@ -125,6 +125,10 @@ class PhoneLink {
     this.unsub = useAssistant.subscribe((a, prev) => {
       if (a.messages !== prev.messages) this.scheduleFlush();
     });
+    // Changed at the PC: the phone's switch follows.
+    this.unsubTrust = useSettings.subscribe((n, prev) => {
+      if (n.settings.autoApproveActions !== prev.settings.autoApproveActions) void this.trust();
+    });
     usePhone.setState({ running: true, error: null });
     setPhoneNotifier((kind, title, body) => void this.notifyPhone(kind, title, body));
     void this.tick();
@@ -143,6 +147,7 @@ class PhoneLink {
     if (this.watchdog) clearInterval(this.watchdog);
     if (this.flushTimer) clearTimeout(this.flushTimer);
     this.unsub?.();
+    this.unsubTrust?.();
     setPhoneNotifier(null);
     for (const r of this.approvals.values()) r(false);
     this.approvals.clear();
@@ -254,6 +259,21 @@ class PhoneLink {
     }
   }
 
+  private unsubTrust: (() => void) | undefined;
+
+  /** "Trust my requests", changed (or asked about) from the phone. The phone is always told where it stands. */
+  private async trust(on?: boolean) {
+    if (on !== undefined && on !== autoApproveOn()) {
+      await useSettings.getState().update({ autoApproveActions: on });
+      const text = on
+        ? "Trust my requests was turned on from your phone: BEV won't ask before doing what you ask."
+        : "Trust my requests was turned off from your phone: BEV asks before sensitive actions again.";
+      useAssistant.getState().pushMessage({ role: "tool", content: text, toolName: "phone_trust", ok: true });
+      void notify("BEV", text).catch(() => {});
+    }
+    await this.send({ type: "trust", on: autoApproveOn(), t: Date.now() }).catch(() => {});
+  }
+
   /** Tells the phone why the live screen isn't coming (shown in its chat). */
   private liveProblem(text: string) {
     void this.send({ type: "feed", items: [{ id: `live-${Date.now()}`, role: "tool", label: "Live screen", text, ok: false, at: Date.now() }] }).catch(() => {});
@@ -351,6 +371,10 @@ class PhoneLink {
       void this.password(m.id, m.value);
       return;
     }
+    if (m.type === "trust") {
+      void this.trust(m.on);
+      return;
+    }
     if (m.type === "later") {
       const when = new Date(m.t).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
       useAssistant.getState().pushMessage({ role: "tool", content: `Your phone asked for this at ${when}, while the PC was off. Doing it now.`, toolName: "phone_later", ok: true });
@@ -408,7 +432,8 @@ class PhoneLink {
             live = null;
           },
         },
-        { remote: true },
+        // Phone requests follow "Trust my requests" too (risky actions after reading outside content still ask).
+        { remote: true, followTrust: true },
       );
     } else {
       this.orch.setProvider(makeAssistantProvider(s));

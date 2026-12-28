@@ -76,7 +76,9 @@ export type FromPhone =
   /** The Unlock PC button, or "unlock my PC" caught on the phone. */
   | { type: "unlock"; id: string; t: number }
   /** Save (value) or forget (no value) the PC password. Typed on the phone, never shown in the chat. */
-  | { type: "pc_password"; id: string; t: number; value?: string };
+  | { type: "pc_password"; id: string; t: number; value?: string }
+  /** "Trust my requests" from the phone: turn it on or off, or (no value) just ask whether it's on. */
+  | { type: "trust"; id: string; t: number; on?: boolean };
 
 const MAX_AGE = 10 * 60_000;
 /** Requests and cloud chats from while the PC was off wait up to a day (the relay keeps messages that long). */
@@ -113,6 +115,13 @@ export function acceptFromPhone(p: unknown, now: number, seen: ReadonlySet<strin
   if (m.type === "screen") return { type: "screen", id: m.id, t: m.t };
   // An unlock is only good for a couple of minutes: a delayed one could open the PC when you're not expecting it.
   if (m.type === "unlock") return now - m.t <= UNLOCK_MAX_AGE ? { type: "unlock", id: m.id, t: m.t } : null;
+  if (m.type === "trust") {
+    if (m.on === undefined) return { type: "trust", id: m.id, t: m.t };
+    if (typeof m.on !== "boolean") return null;
+    // Turning it on is only good for a couple of minutes: a delayed one shouldn't loosen approvals later.
+    if (m.on && now - m.t > UNLOCK_MAX_AGE) return null;
+    return { type: "trust", id: m.id, t: m.t, on: m.on };
+  }
   if (m.type === "pc_password") {
     if (m.value === undefined) return { type: "pc_password", id: m.id, t: m.t };
     if (typeof m.value === "string" && m.value.length > 0 && [...m.value].length <= 256 && !/[\u0000-\u001f\u007f]/.test(m.value)) return { type: "pc_password", id: m.id, t: m.t, value: m.value };

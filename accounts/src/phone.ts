@@ -243,6 +243,14 @@ function phoneKey(dek){return phoneKeyBits(dek).then(rawPhoneKey);}
 function aad(dir){return te.encode("bev-phone:"+dir+":"+userId);}
 function seal(obj){var iv=rand(12);return crypto.subtle.encrypt({name:"AES-GCM",iv:iv,additionalData:aad("to_pc")},key,te.encode(JSON.stringify(obj))).then(function(ct){return {iv:b64(iv),ct:b64(new Uint8Array(ct))};});}
 function openMsg(m){return crypto.subtle.decrypt({name:"AES-GCM",iv:unb64(m.iv),additionalData:aad("to_phone")},key,unb64(m.ct)).then(function(pt){return JSON.parse(td.decode(pt));});}
+// "Trust my requests" lives on the PC: null until the PC has said whether it's on.
+var pcTrust=null,trustBusy=false,trustAsked=0;
+function askTrust(){if(!key||Date.now()-trustAsked<10000)return;trustAsked=Date.now();sendToPc({type:"trust",id:newId()}).catch(function(){});}
+function setTrust(v){
+  if(v&&!confirm("Trust your requests?\n\nBEV will do what you ask without checking with you first, from the PC and from this phone. Risky things after it has read a web page or your screen still ask."))return renderSettings();
+  trustBusy=true;renderSettings();
+  sendToPc({type:"trust",id:newId(),on:v}).catch(function(){trustBusy=false;renderSettings();});
+  setTimeout(function(){if(trustBusy){trustBusy=false;renderSettings();}},15000);}
 function sendToPc(obj){obj.t=Date.now();return seal(obj).then(function(e){return api("/phone/messages",{method:"POST",body:{dir:"to_pc",iv:e.iv,ct:e.ct}});});}
 
 function signOut(){if(push.sub&&token){var ep=push.sub.endpoint;api("/push/subscribe",{method:"DELETE",body:{endpoint:ep}}).catch(function(){});push.sub.unsubscribe().catch(function(){});push.sub=null;}closeSettings();hideLock();if(live.on&&live.panel)stopLive();passkeys=[];key=null;userId=null;try{localStorage.removeItem("bev_cloud");}catch(e){}var t=token;token=null;localStorage.removeItem("bev_token");kvSet("key",undefined);kvSet("user",undefined);if(t)fetch("/auth/logout",{method:"POST",headers:{authorization:"Bearer "+t}}).catch(function(){});stopPolling();gateSignIn();}
@@ -471,6 +479,7 @@ function set(k){return function(v){prefs[k]=v;savePrefs();renderSettings();};}
 function when(t){return new Date(t).toLocaleDateString([], {day:"numeric",month:"short",year:"numeric"});}
 
 function openSettings(){
+  askTrust();
   if(!sheet){
     sbody=h("div",{class:"sbody"});
     sheet=h("section",{class:"sheet",role:"dialog","aria-modal":"true","aria-label":"Settings"},[
@@ -517,6 +526,9 @@ function renderSettings(){
 
   // Security
   add(cap("Security"));
+  var trustSub=pcTrust===null?"Waiting for your PC to say whether it's on…":pcTrust?"On: BEV does what you ask without checking first, here and at the PC. Risky things after reading a web page or your screen still ask.":"Off: BEV asks before sensitive actions (and asks here when you message from your phone).";
+  add(cap("Approvals"));
+  add(group([item("shield","Trust my requests",trustBusy?"Changing it on your PC…":trustSub,sw(pcTrust===true,setTrust,pcTrust===null||trustBusy,"Trust my requests"))]));
   var sec=[item("shield","Lock BEV with your passkey",passkeys.length?"Ask for Face ID or your fingerprint when you open BEV.":"Add a passkey first.",sw(prefs.lock&&passkeys.length>0,function(v){prefs.lock=v;savePrefs();renderSettings();},!passkeys.length||!PK,"Lock BEV with your passkey"))];
   if(prefs.lock&&passkeys.length)sec.push(stack("Lock after leaving BEV",null,seg([[0,"Right away"],[60,"1 min"],[300,"5 min"],[900,"15 min"]],prefs.lockAfter,set("lockAfter"),"Lock after")));
   sec.push(item("lock","Forget the key on this phone","Next time you'll need your passphrase, or a passkey that unlocks BEV.",null,{tap:function(){
@@ -970,6 +982,7 @@ function handle(p){
   else if(p.type==="approval"&&p.id)approvals.set(p.id,{id:p.id,text:String(p.text||""),expires:p.expires||0,at:p.t||Date.now(),stage:approvals.has(p.id)?approvals.get(p.id).stage:"ask"});
   else if(p.type==="approval_done"&&approvals.has(p.re)){var a=approvals.get(p.re);a.stage="done";a.outcome=p.outcome;}
   else if(p.type==="displays")gotDisplays(p.list);
+  else if(p.type==="trust"&&typeof p.on==="boolean"){pcTrust=p.on;trustBusy=false;if(sheet&&sheet.classList.contains("open"))renderSettings();}
   else if(p.type==="screen"&&p.data){shots.push({id:p.id||newId(),data:p.data,label:String(p.label||"Your screen"),at:p.t||Date.now()});if(shots.length>3)shots.shift();}
 }
 
