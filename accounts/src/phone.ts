@@ -60,7 +60,8 @@ header .mark:not(.spin){border-color:var(--line2)}header .mark:not(.spin)::befor
 .dot.on+span,.dot.cloud+span{color:var(--ink2)}
 .iconbtn{display:grid;place-items:center;width:42px;height:42px;border-radius:14px;border:0;background:var(--s1);color:var(--ink2);cursor:pointer;flex:none}
 .iconbtn:active{background:var(--s2);color:var(--ink)}
-main{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:16px 14px 10px;-webkit-overflow-scrolling:touch}
+/* The chat only scrolls up and down: nothing in it may push it wider than the screen. */
+main{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;touch-action:pan-y;overscroll-behavior:contain;padding:16px 14px 10px;-webkit-overflow-scrolling:touch}
 .nudge{flex:none;display:flex;align-items:center;gap:10px;margin:10px 14px 0;padding:10px 10px 10px 14px;background:var(--s1);border-radius:16px;font-size:13px;color:var(--ink2)}
 .nudge>.ic{color:var(--acc)}.nudge span{flex:1}.nudge .mini{flex:none}
 /* live screen */
@@ -86,7 +87,7 @@ main{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:16p
 .idea .ic{color:var(--acc)}.idea:active{background:var(--s2)}
 /* chat */
 .row{display:flex;margin:8px 0}.row.user{justify-content:flex-end}
-.bubble{padding:10px 14px;border-radius:20px;white-space:pre-wrap;word-wrap:break-word}
+.bubble{padding:10px 14px;border-radius:20px;white-space:pre-wrap;word-wrap:break-word;overflow-wrap:anywhere;min-width:0}
 .user .bubble{background:var(--acc);color:var(--accink);border-bottom-right-radius:6px;font-weight:520}
 .assistant .bubble{background:var(--s1);border-bottom-left-radius:6px}
 .pending .bubble{opacity:.6}
@@ -95,7 +96,10 @@ main{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:16p
 .col{display:flex;flex-direction:column;max-width:86%}.user .col{align-items:flex-end}
 .step{display:flex;gap:10px;align-items:flex-start;font-size:13px;color:var(--ink2);margin:6px 4px}
 .step .s{width:18px;height:18px;border-radius:50%;background:var(--s2);display:grid;place-items:center;font-size:10px;font-weight:700;flex:none;margin-top:1px}.step.ok .s{color:var(--ok)}.step.bad .s{color:var(--bad)}
-.step small{color:var(--ink3);display:block;white-space:pre-wrap;word-break:break-word}
+.step small{color:var(--ink3);display:block;white-space:pre-wrap;word-break:break-word;overflow-wrap:anywhere}
+.step>div{flex:1;min-width:0;overflow-wrap:anywhere}
+.row,.step,.card,.shot{max-width:100%;min-width:0}
+.card p,.meta{overflow-wrap:anywhere}
 .card{background:var(--s1);border:1px solid var(--line2);border-radius:var(--r);padding:14px;margin:12px 0}
 .card h3{margin:0 0 6px;font-size:13px;font-weight:650;color:var(--warn);display:flex;align-items:center;gap:8px}
 .card h3::before{content:"";width:8px;height:8px;border-radius:50%;background:currentColor;flex:none}
