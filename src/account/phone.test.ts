@@ -100,3 +100,17 @@ describe("live screen target", () => {
     expect(liveTarget("display:x")).toBe("primary");
   });
 });
+
+describe("trust my requests from the phone", () => {
+  it("takes on, off and a question, but not a stale 'on'", () => {
+    const now = 1_000_000_000;
+    const base = { type: "trust", id: "trust12345", t: now };
+    expect(acceptFromPhone({ ...base, on: true }, now, new Set())).toEqual({ ...base, on: true });
+    expect(acceptFromPhone({ ...base, on: false }, now, new Set())).toEqual({ ...base, on: false });
+    expect(acceptFromPhone(base, now, new Set())).toEqual(base);
+    expect(acceptFromPhone({ ...base, on: "yes" }, now, new Set())).toBeNull();
+    // Turning it on a few minutes late is refused; turning it off still works.
+    expect(acceptFromPhone({ ...base, on: true, t: now - 5 * 60_000 }, now, new Set())).toBeNull();
+    expect(acceptFromPhone({ ...base, on: false, t: now - 5 * 60_000 }, now, new Set())).toEqual({ ...base, on: false, t: now - 5 * 60_000 });
+  });
+});
